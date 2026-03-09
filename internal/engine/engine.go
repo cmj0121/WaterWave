@@ -64,7 +64,7 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		close(raw)
 	}()
 
-	// Stream: merge each device as it arrives, run detectors, emit.
+	// Stream: merge each device as it arrives, run detectors on new IPs, emit.
 	detectors := e.registry.Detectors()
 	count := 0
 
@@ -72,24 +72,24 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		if d.FirstSeen.IsZero() {
 			d.FirstSeen = time.Now()
 		}
-		e.store.Merge(d)
 
-		// Get the merged version (may have data from earlier discoverers).
-		merged := e.store.Get(d.IP)
-		if merged == nil {
-			continue
-		}
+		// MergeAndGet returns a safe copy and whether this IP is new.
+		merged, isNew := e.store.MergeAndGet(d)
 
-		for _, det := range detectors {
-			if err := det.Detect(ctx, merged); err != nil {
-				log.Warn().Err(err).
-					Str("plugin", det.Metadata().Name).
-					Str("ip", merged.IP.String()).
-					Msg("detector failed")
+		// Only run detectors on first discovery of each IP to avoid
+		// redundant work (detectors may do network I/O).
+		if isNew {
+			for _, det := range detectors {
+				if err := det.Detect(ctx, &merged); err != nil {
+					log.Warn().Err(err).
+						Str("plugin", det.Metadata().Name).
+						Str("ip", merged.IP.String()).
+						Msg("detector failed")
+				}
 			}
 		}
 
-		out <- *merged
+		out <- merged
 		count++
 	}
 

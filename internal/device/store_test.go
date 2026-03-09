@@ -118,22 +118,29 @@ func TestStoreMergeExtrasNoOverwrite(t *testing.T) {
 	}
 }
 
-func TestStoreGetByIP(t *testing.T) {
+func TestStoreMergeAndGet(t *testing.T) {
 	s := device.NewStore()
 	ip := net.IPv4(192, 168, 1, 50)
-	s.Merge(device.Device{IP: ip, Vendor: "TestCo"})
 
-	d := s.Get(ip)
-	if d == nil {
-		t.Fatal("expected to find device")
+	// First merge: new IP.
+	d, isNew := s.MergeAndGet(device.Device{IP: ip, Vendor: "TestCo"})
+	if !isNew {
+		t.Error("expected isNew=true for first merge")
 	}
 	if d.Vendor != "TestCo" {
 		t.Errorf("vendor = %q, want %q", d.Vendor, "TestCo")
 	}
 
-	missing := s.Get(net.IPv4(10, 0, 0, 99))
-	if missing != nil {
-		t.Error("expected nil for missing IP")
+	// Second merge: same IP, should not be new.
+	d2, isNew2 := s.MergeAndGet(device.Device{IP: ip, Hostnames: []string{"host1"}})
+	if isNew2 {
+		t.Error("expected isNew=false for second merge of same IP")
+	}
+	if d2.Vendor != "TestCo" {
+		t.Errorf("vendor should be preserved, got %q", d2.Vendor)
+	}
+	if len(d2.Hostnames) != 1 || d2.Hostnames[0] != "host1" {
+		t.Errorf("hostnames = %v, want [host1]", d2.Hostnames)
 	}
 }
 

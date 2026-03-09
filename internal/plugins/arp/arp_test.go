@@ -55,8 +55,7 @@ func buildARPReply(srcIP net.IP, srcMAC net.HardwareAddr) gopacket.Packet {
 	}
 
 	buf := gopacket.NewSerializeBuffer()
-	opts := gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}
-	_ = gopacket.SerializeLayers(buf, opts, &eth, &arpLayer)
+	_ = gopacket.SerializeLayers(buf, serializeOpts, &eth, &arpLayer)
 
 	return gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
 }
