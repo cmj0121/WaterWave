@@ -29,6 +29,14 @@ func isSelf(d device.Device) bool {
 	return ok && v == true
 }
 
+func isGateway(d device.Device) bool {
+	if d.Extras == nil {
+		return false
+	}
+	v, ok := d.Extras["gateway"]
+	return ok && v == true
+}
+
 func (m listModel) view(subnet string, scanning bool, errors []engine.ScanError) string {
 	var b strings.Builder
 
@@ -58,13 +66,15 @@ func (m listModel) view(subnet string, scanning bool, errors []engine.ScanError)
 			vendor = "—"
 		}
 
-		selfTag := ""
-		if isSelf(d) {
-			selfTag = " (you)"
+		tag := ""
+		if isGateway(d) {
+			tag = " (gw)"
+		} else if isSelf(d) {
+			tag = " (you)"
 		}
 
 		line := fmt.Sprintf("%-17s %-19s %-14s %-12s %d%s",
-			d.IP.String(), mac, hostname, vendor, d.Latency.Milliseconds(), selfTag)
+			d.IP.String(), mac, hostname, vendor, d.Latency.Milliseconds(), tag)
 
 		if i == m.cursor {
 			b.WriteString(styleSelected.Render("▶ " + line))

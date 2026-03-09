@@ -17,10 +17,12 @@ import (
 	"github.com/xrspace/echo/internal/engine"
 	"github.com/xrspace/echo/internal/plugin"
 	"github.com/xrspace/echo/internal/plugins/arp"
-	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/dns"
+	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/icmp"
 	"github.com/xrspace/echo/internal/plugins/mdns"
+	"github.com/xrspace/echo/internal/plugins/netbios"
+	"github.com/xrspace/echo/internal/plugins/osdetect"
 	"github.com/xrspace/echo/internal/plugins/oui"
 	"github.com/xrspace/echo/internal/plugins/portscan"
 	"github.com/xrspace/echo/internal/tui"
@@ -62,10 +64,19 @@ func main() {
 		Str("interface", ifaceName(ifaceInfo)).
 		Msg("scan target")
 
+	// Detect default gateway.
+	gatewayIP, gwErr := engine.DetectGateway()
+	if gwErr != nil {
+		log.Warn().Err(gwErr).Msg("could not detect gateway")
+	} else {
+		log.Info().Str("gateway", gatewayIP.String()).Msg("detected gateway")
+	}
+
 	// Build engine config with self-device info.
 	cfg := engine.Config{
-		Subnet: subnet,
-		Logger: log,
+		Subnet:    subnet,
+		GatewayIP: gatewayIP,
+		Logger:    log,
 	}
 	if ifaceInfo != nil {
 		cfg.SelfIP = ifaceInfo.IP
@@ -109,8 +120,16 @@ func main() {
 		if enabled("oui") {
 			reg.RegisterDetector(&oui.Plugin{})
 		}
+		if enabled("os-detect") {
+			reg.RegisterDetector(&osdetect.Detector{})
+		}
 		if enabled("dns") {
 			reg.RegisterDetector(&dns.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("netbios") {
+			reg.RegisterDetector(&netbios.Detector{
 				Timeout: flags.Timeout,
 			})
 		}

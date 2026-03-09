@@ -309,6 +309,54 @@ func TestSelfDeviceMarkedInList(t *testing.T) {
 	}
 }
 
+func TestGatewayDeviceSortedFirst(t *testing.T) {
+	devices := []device.Device{
+		{IP: net.IPv4(192, 168, 1, 50)},
+		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
+		{IP: net.IPv4(192, 168, 1, 10)},
+	}
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	view := m.View()
+
+	// Gateway (.1) should appear before .10 and .50.
+	idxGW := strings.Index(view, "192.168.1.1 ")
+	idx10 := strings.Index(view, "192.168.1.10")
+	idx50 := strings.Index(view, "192.168.1.50")
+
+	if idxGW < 0 || idx10 < 0 || idx50 < 0 {
+		t.Fatalf("expected all IPs in view, got:\n%s", view)
+	}
+	if idxGW >= idx10 || idxGW >= idx50 {
+		t.Errorf("gateway should be first: gw=%d, .10=%d, .50=%d", idxGW, idx10, idx50)
+	}
+}
+
+func TestGatewayTagInListView(t *testing.T) {
+	devices := []device.Device{
+		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
+	}
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	view := m.View()
+
+	if !strings.Contains(view, "(gw)") {
+		t.Error("gateway device should show (gw) tag")
+	}
+}
+
+func TestTopologyShowsGatewayLabel(t *testing.T) {
+	devices := []device.Device{
+		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
+		{IP: net.IPv4(192, 168, 1, 10)},
+	}
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m = send(m, key("t"))
+	view := m.View()
+
+	if !strings.Contains(view, "[GW]") {
+		t.Error("topology should show [GW] label for gateway device")
+	}
+}
+
 func TestScanErrorDisplayedInListView(t *testing.T) {
 	ch := make(chan device.Device, 10)
 	m := tui.New("192.168.1.0/24", nil, ch, nil, nil)
