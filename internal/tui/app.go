@@ -189,10 +189,12 @@ func (m Model) updateTopology(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.topology.cursor > 0 {
 			m.topology.cursor--
 		}
-	case "right", "l":
+	case "right":
 		if m.topology.cursor < len(m.topology.devices)-1 {
 			m.topology.cursor++
 		}
+	case "l":
+		m.mode = viewList
 	case "up", "k":
 		m.topology.cursor = 0 // jump to gateway
 	case "down", "j":
@@ -205,6 +207,8 @@ func (m Model) updateTopology(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.prevMode = viewTopology
 			m.mode = viewDetail
 		}
+	case "esc", "b":
+		m.mode = viewList
 	}
 	return m, nil
 }
@@ -223,7 +227,7 @@ func (m Model) View() string {
 	case viewList:
 		return m.list.view(m.subnet, m.scanning)
 	case viewTopology:
-		return m.topology.view(m.subnet)
+		return m.topology.view(m.subnet, m.scanning)
 	case viewDetail:
 		return m.detail.view()
 	}

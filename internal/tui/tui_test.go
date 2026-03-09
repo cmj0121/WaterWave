@@ -176,6 +176,49 @@ func TestTopologyViewEscReturnsToList(t *testing.T) {
 	}
 }
 
+func TestTopologyEscReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m = send(m, key("t"))
+	view := m.View()
+	if !strings.Contains(view, "Topology") {
+		t.Fatal("should be in topology view")
+	}
+
+	m = send(m, key("esc"))
+	view = m.View()
+	if strings.Contains(view, "Topology") {
+		t.Error("Esc from topology should return to list view")
+	}
+	if !strings.Contains(view, "192.168.1.0/24") {
+		t.Error("should show list view with subnet")
+	}
+}
+
+func TestTopologyBKeyReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m = send(m, key("t"))
+	m = send(m, key("b"))
+	view := m.View()
+
+	if strings.Contains(view, "Topology") {
+		t.Error("'b' from topology should return to list view")
+	}
+}
+
+func TestTopologyLKeyReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m = send(m, key("t"))
+	m = send(m, key("l"))
+	view := m.View()
+
+	if strings.Contains(view, "Topology") {
+		t.Error("'l' from topology should return to list view")
+	}
+	if !strings.Contains(view, "Found") {
+		t.Error("should show list view")
+	}
+}
+
 func TestDetailViewBKeyReturnsToList(t *testing.T) {
 	m := tui.New("192.168.1.0/24", testDevices(), nil)
 	m = send(m, key("enter"))
