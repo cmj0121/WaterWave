@@ -139,7 +139,7 @@ func TestExtractIPAndHost(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		ip, host := extractIPAndHost(tt.xaddr)
+		ip, host := extractIPAndHost(context.Background(), tt.xaddr)
 		gotIP := ""
 		if ip != nil {
 			gotIP = ip.String()

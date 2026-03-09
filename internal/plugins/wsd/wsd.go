@@ -98,7 +98,7 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 	_ = conn.SetReadDeadline(time.Now().Add(timeout))
 
 	seen := make(map[string]bool)
-	buf := make([]byte, 65535)
+	buf := make([]byte, 8192)
 
 	for {
 		if ctx.Err() != nil {
@@ -117,7 +117,7 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 		for _, m := range matches {
 			addrs := strings.Fields(m.XAddrs)
 			for _, addr := range addrs {
-				ip, hostname := extractIPAndHost(addr)
+				ip, hostname := extractIPAndHost(ctx, addr)
 				if ip == nil || !subnet.Contains(ip) {
 					continue
 				}
@@ -158,10 +158,24 @@ func parseProbeMatch(data []byte) []probeMatch {
 	return env.Body.ProbeMatches.Matches
 }
 
+// resolveHost wraps DNS lookup for testability.
+var resolveHost = func(ctx context.Context, host string) ([]net.IP, error) {
+	r := &net.Resolver{}
+	addrs, err := r.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	ips := make([]net.IP, len(addrs))
+	for i, a := range addrs {
+		ips[i] = a.IP
+	}
+	return ips, nil
+}
+
 // extractIPAndHost parses an XAddrs URL and returns the IP address and hostname (if any).
 // If the host portion is an IP address, hostname is empty.
-// If the host portion is a domain name, the IP is resolved from the URL and hostname is returned.
-func extractIPAndHost(xaddr string) (net.IP, string) {
+// If the host portion is a domain name, the IP is resolved and hostname is returned.
+func extractIPAndHost(ctx context.Context, xaddr string) (net.IP, string) {
 	u, err := url.Parse(xaddr)
 	if err != nil {
 		return nil, ""
@@ -176,8 +190,8 @@ func extractIPAndHost(xaddr string) (net.IP, string) {
 		return ip.To4(), ""
 	}
 
-	// Host is a hostname, not an IP. Try to resolve it.
-	ips, err := net.LookupIP(host)
+	// Host is a hostname, not an IP. Resolve with context timeout.
+	ips, err := resolveHost(ctx, host)
 	if err != nil || len(ips) == 0 {
 		return nil, ""
 	}
