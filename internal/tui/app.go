@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -32,8 +33,8 @@ type ScanErrorMsg struct{ Error engine.ScanError }
 // PluginEventMsg is sent when a plugin changes state (start/done).
 type PluginEventMsg struct{ Event engine.PluginEvent }
 
-// tickMsg is sent every 100ms to update the elapsed timer.
-type tickMsg time.Time
+// TickMsg is sent every 100ms to update the elapsed timer.
+type TickMsg time.Time
 
 // ScanFunc starts a new scan and returns a device channel, error channel, and plugin event channel.
 type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent)
@@ -55,8 +56,9 @@ type Model struct {
 	scanFn   ScanFunc                   // nil if rescan not supported
 	errors   []engine.ScanError         // accumulated scan errors
 	spinner  spinner.Model
-	scanStart time.Time                // when current scan started
-	plugins   map[string]string        // plugin name → phase ("start"/"done")
+	scanStart    time.Time              // when current scan started
+	scanElapsed  time.Duration         // final elapsed time after scan completes
+	plugins      map[string]string     // plugin name → phase ("start"/"done")
 }
 
 // New creates a new TUI model. If deviceCh is non-nil, devices stream in
@@ -169,7 +171,7 @@ func waitForEvent(ch <-chan engine.PluginEvent) tea.Cmd {
 // tickCmd sends a tick every 100ms for the elapsed timer.
 func tickCmd() tea.Cmd {
 	return tea.Tick(100*time.Millisecond, func(t time.Time) tea.Msg {
-		return tickMsg(t)
+		return TickMsg(t)
 	})
 }
 
@@ -200,6 +202,7 @@ func (m *Model) startRescan() tea.Cmd {
 	m.plugins = make(map[string]string)
 	m.scanning = true
 	m.scanStart = time.Now()
+	m.scanElapsed = 0
 	m.deviceCh, m.errorCh, m.eventCh = m.scanFn()
 	return tea.Batch(
 		m.spinner.Tick,
@@ -229,7 +232,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tickMsg:
+	case TickMsg:
 		if m.scanning {
 			return m, tickCmd()
 		}
@@ -257,6 +260,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case ScanDoneMsg:
 		m.scanning = false
+		m.scanElapsed = time.Since(m.scanStart).Truncate(100 * time.Millisecond)
 		m.deviceCh = nil
 		m.errorCh = nil
 		m.eventCh = nil
@@ -366,8 +370,7 @@ func (m Model) scanStatus() string {
 		return fmt.Sprintf("%s Scanning... %d devices (%s)", m.spinner.View(), n, elapsed)
 	}
 	if !m.scanStart.IsZero() {
-		elapsed := time.Since(m.scanStart).Truncate(100 * time.Millisecond)
-		return fmt.Sprintf("Scan complete — %d devices (%s)", n, elapsed)
+		return fmt.Sprintf("Scan complete — %d devices (%s)", n, m.scanElapsed)
 	}
 	return fmt.Sprintf("Found %d devices", n)
 }
@@ -386,18 +389,7 @@ func (m Model) pluginStatus() string {
 		parts = append(parts, fmt.Sprintf("%s %s", name, icon))
 	}
 	sort.Strings(parts)
-	return styleDim.Render("  " + fmt.Sprintf("Plugins: %s", join(parts, "  ")))
-}
-
-func join(ss []string, sep string) string {
-	result := ""
-	for i, s := range ss {
-		if i > 0 {
-			result += sep
-		}
-		result += s
-	}
-	return result
+	return styleDim.Render("  Plugins: " + strings.Join(parts, "  "))
 }
 
 // View implements tea.Model.

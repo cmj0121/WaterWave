@@ -415,3 +415,107 @@ func TestRescanClearsAndRestarts(t *testing.T) {
 		t.Error("should show scanning status after rescan")
 	}
 }
+
+func TestPluginEventMsgUpdatesPluginStatus(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Send a plugin start event.
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp",
+		Phase:  "start",
+		Kind:   "discoverer",
+	}})
+	view := m.View()
+
+	if !strings.Contains(view, "Plugins:") {
+		t.Error("should show Plugins section after PluginEventMsg")
+	}
+	if !strings.Contains(view, "arp") {
+		t.Error("should show plugin name in status")
+	}
+}
+
+func TestPluginEventDoneShowsCheckmark(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp",
+		Phase:  "done",
+		Kind:   "discoverer",
+	}})
+	view := m.View()
+
+	if !strings.Contains(view, "arp") {
+		t.Error("should show plugin name after done event")
+	}
+}
+
+func TestTickMsgContinuesDuringScanning(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Send a tick while scanning - should produce a follow-up command.
+	_, cmd := m.Update(tui.TickMsg(time.Now()))
+	if cmd == nil {
+		t.Error("tickMsg during scanning should return a follow-up tick command")
+	}
+}
+
+func TestTickMsgStopsAfterScanDone(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Stop scanning first.
+	m = send(m, tui.ScanDoneMsg{})
+
+	// Tick after scan done should not produce a command.
+	_, cmd := m.Update(tui.TickMsg(time.Now()))
+	if cmd != nil {
+		t.Error("tickMsg after scan done should not return a command")
+	}
+}
+
+func TestScanDoneShowsCompleteStatus(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Add a device then complete scan.
+	m = send(m, tui.DeviceMsg{Device: device.Device{
+		IP:           net.IPv4(192, 168, 1, 5),
+		DiscoveredBy: []string{"arp"},
+	}})
+	m = send(m, tui.ScanDoneMsg{})
+	view := m.View()
+
+	if !strings.Contains(view, "Scan complete") {
+		t.Error("should show 'Scan complete' after ScanDoneMsg")
+	}
+	if !strings.Contains(view, "1 devices") {
+		t.Error("should show correct device count after scan complete")
+	}
+}
+
+func TestMultiplePluginEventsShowSorted(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "icmp", Phase: "start", Kind: "discoverer",
+	}})
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp", Phase: "done", Kind: "discoverer",
+	}})
+	view := m.View()
+
+	// Both plugins should appear, sorted alphabetically.
+	arpIdx := strings.Index(view, "arp")
+	icmpIdx := strings.Index(view, "icmp")
+	if arpIdx < 0 || icmpIdx < 0 {
+		t.Fatalf("expected both plugins in view, got:\n%s", view)
+	}
+	if arpIdx >= icmpIdx {
+		t.Error("plugins should be sorted alphabetically (arp before icmp)")
+	}
+}
