@@ -7,21 +7,21 @@ import (
 	"github.com/alecthomas/kong"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/xrspace/echo/cmd"
+	"github.com/xrspace/echo/internal/cli"
 	"github.com/xrspace/echo/internal/tui"
 )
 
 func main() {
-	var cli cmd.CLI
-	kong.Parse(&cli,
+	var flags cli.CLI
+	kong.Parse(&flags,
 		kong.Name("echo"),
 		kong.Description("Discover what's on your network — right from the terminal."),
 	)
 
-	log := cmd.SetupLogger(cli.Verbose)
-	log.Debug().Int("verbose", cli.Verbose).Msg("starting echo")
+	log := cli.SetupLogger(flags.Verbose)
+	log.Debug().Int("verbose", flags.Verbose).Msg("starting echo")
 
-	subnet := cli.Subnet
+	subnet := flags.Subnet
 	if subnet == "" {
 		subnet = "192.168.1.0/24" // TODO: auto-detect
 		log.Info().Str("subnet", subnet).Msg("no subnet specified, using default")
@@ -31,7 +31,7 @@ func main() {
 	devices := tui.MockDevices()
 	log.Info().Int("count", len(devices)).Msg("loaded mock devices")
 
-	if cli.JSON {
+	if flags.JSON {
 		// TODO: implement JSON output
 		fmt.Println("JSON output not yet implemented")
 		os.Exit(0)

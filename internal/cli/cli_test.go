@@ -1,10 +1,10 @@
-package cmd_test
+package cli_test
 
 import (
 	"testing"
 
 	"github.com/rs/zerolog"
-	"github.com/xrspace/echo/cmd"
+	"github.com/xrspace/echo/internal/cli"
 )
 
 func TestSetupLoggerVerboseLevels(t *testing.T) {
@@ -19,7 +19,7 @@ func TestSetupLoggerVerboseLevels(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		log := cmd.SetupLogger(tt.verbose)
+		log := cli.SetupLogger(tt.verbose)
 		if log.GetLevel() != tt.want {
 			t.Errorf("SetupLogger(%d) level = %v, want %v", tt.verbose, log.GetLevel(), tt.want)
 		}
