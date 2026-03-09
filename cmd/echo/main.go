@@ -92,21 +92,25 @@ func main() {
 	}
 
 	// startScan creates a new engine and starts scanning in the background.
-	startScan := func() (<-chan device.Device, context.CancelFunc) {
+	startScan := func() (<-chan device.Device, <-chan engine.ScanError, context.CancelFunc) {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		out := make(chan device.Device, 64)
+		errCh := make(chan engine.ScanError, 16)
+		cfg := cfg // copy to set Errors per scan
+		cfg.Errors = errCh
 		eng := engine.New(buildRegistry(), cfg)
 		go func() {
+			defer close(errCh)
 			if err := eng.Run(ctx, out); err != nil {
 				log.Error().Err(err).Msg("engine error")
 			}
 		}()
-		return out, cancel
+		return out, errCh, cancel
 	}
 
 	if flags.JSON {
 		// JSON mode: collect all results then print.
-		out, cancel := startScan()
+		out, _, cancel := startScan()
 		defer cancel()
 		var devices []device.Device
 		for d := range out {
@@ -122,22 +126,22 @@ func main() {
 	}
 
 	// TUI mode: stream devices in real-time.
-	out, cancel := startScan()
+	out, errCh, cancel := startScan()
 	defer cancel()
 
 	// scanFn is called by the TUI when user presses 'r' to rescan.
 	var currentCancel = cancel
-	scanFn := func() <-chan device.Device {
+	scanFn := func() (<-chan device.Device, <-chan engine.ScanError) {
 		// Cancel previous scan.
 		if currentCancel != nil {
 			currentCancel()
 		}
-		ch, c := startScan()
+		ch, ech, c := startScan()
 		currentCancel = c
-		return ch
+		return ch, ech
 	}
 
-	model := tui.New(subnet.String(), nil, out, scanFn)
+	model := tui.New(subnet.String(), nil, out, errCh, scanFn)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		log.Fatal().Err(err).Msg("TUI error")

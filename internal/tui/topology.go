@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/echo/internal/engine"
 )
 
 type topologyModel struct {
@@ -29,7 +30,7 @@ var (
 	boxBot = "└" + strings.Repeat("─", boxWidth-2) + "┘"
 )
 
-func (m topologyModel) view(subnet string, scanning bool) string {
+func (m topologyModel) view(subnet string, scanning bool, errors []engine.ScanError) string {
 	if len(m.devices) == 0 {
 		return "No devices found."
 	}
@@ -65,6 +66,10 @@ func (m topologyModel) view(subnet string, scanning bool) string {
 	}
 
 	if len(children) == 0 {
+		if errStr := renderErrors(errors); errStr != "" {
+			b.WriteString("\n")
+			b.WriteString(errStr)
+		}
 		b.WriteString("\n")
 		b.WriteString(styleStatus.Render(topoHints))
 		return b.String()
@@ -147,6 +152,11 @@ func (m topologyModel) view(subnet string, scanning bool) string {
 			}
 		}
 		b.WriteString("\n")
+	}
+
+	if errStr := renderErrors(errors); errStr != "" {
+		b.WriteString("\n")
+		b.WriteString(errStr)
 	}
 
 	b.WriteString("\n")

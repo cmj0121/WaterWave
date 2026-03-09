@@ -2,7 +2,9 @@ package engine_test
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -300,6 +302,54 @@ func TestEngineEmitsSelfDevice(t *testing.T) {
 	}
 	if d.Extras["self"] != true {
 		t.Error("self device should have extras[self]=true")
+	}
+}
+
+// failingDiscoverer returns a permission error.
+type failingDiscoverer struct {
+	name string
+	err  error
+}
+
+func (f failingDiscoverer) Metadata() plugin.Meta {
+	return plugin.Meta{Name: f.name, Priority: 10}
+}
+
+func (f failingDiscoverer) Scan(_ context.Context, _ net.IPNet, _ chan<- device.Device) error {
+	return f.err
+}
+
+func TestEngineReportsPluginErrors(t *testing.T) {
+	reg := plugin.NewRegistry()
+	reg.RegisterDiscoverer(failingDiscoverer{
+		name: "arp",
+		err:  fmt.Errorf("socket: Operation not permitted"),
+	})
+
+	errCh := make(chan engine.ScanError, 16)
+	e := engine.New(reg, engine.Config{
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
+		Errors: errCh,
+	})
+
+	out := make(chan device.Device, 16)
+	_ = e.Run(context.Background(), out)
+
+	// Drain output.
+	for range out {
+	}
+
+	select {
+	case se := <-errCh:
+		if se.Plugin != "arp" {
+			t.Errorf("error plugin = %q, want %q", se.Plugin, "arp")
+		}
+		if !strings.Contains(se.Message, "elevated privileges") {
+			t.Errorf("expected friendly message, got %q", se.Message)
+		}
+	default:
+		t.Error("expected a ScanError to be sent on the error channel")
 	}
 }
 

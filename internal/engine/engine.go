@@ -2,8 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,10 +17,21 @@ import (
 
 // Config holds engine runtime parameters.
 type Config struct {
-	Subnet net.IPNet
-	SelfIP net.IP            // the local machine's IP (emitted as "self" device)
-	SelfMAC net.HardwareAddr // the local machine's MAC
-	Logger zerolog.Logger
+	Subnet  net.IPNet
+	SelfIP  net.IP            // the local machine's IP (emitted as "self" device)
+	SelfMAC net.HardwareAddr  // the local machine's MAC
+	Logger  zerolog.Logger
+	Errors  chan<- ScanError // optional; receives plugin errors during scan
+}
+
+// ScanError represents a non-fatal error from a plugin during scanning.
+type ScanError struct {
+	Plugin  string
+	Message string
+}
+
+func (e ScanError) Error() string {
+	return fmt.Sprintf("%s: %s", e.Plugin, e.Message)
 }
 
 // Engine orchestrates discoverers and detectors.
@@ -33,6 +47,41 @@ func New(registry *plugin.Registry, config Config) *Engine {
 		registry: registry,
 		store:    device.NewStore(),
 		config:   config,
+	}
+}
+
+// isPermissionError checks if an error is likely a permission/privilege issue.
+func isPermissionError(err error) bool {
+	if errors.Is(err, os.ErrPermission) {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "operation not permitted") ||
+		strings.Contains(msg, "permission denied") ||
+		strings.Contains(msg, "socket: Operation not permitted") ||
+		strings.Contains(msg, "You don't have permission")
+}
+
+// friendlyError wraps a plugin error with a user-friendly message.
+func friendlyError(pluginName string, err error) ScanError {
+	if isPermissionError(err) {
+		return ScanError{
+			Plugin:  pluginName,
+			Message: fmt.Sprintf("requires elevated privileges — try: sudo echo   (or run with --disable %s)", pluginName),
+		}
+	}
+	return ScanError{
+		Plugin:  pluginName,
+		Message: err.Error(),
+	}
+}
+
+func (e *Engine) sendError(se ScanError) {
+	if e.config.Errors != nil {
+		select {
+		case e.config.Errors <- se:
+		default:
+		}
 	}
 }
 
@@ -73,7 +122,12 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		go func(d plugin.Discoverer) {
 			defer wg.Done()
 			if err := d.Scan(ctx, e.config.Subnet, raw); err != nil {
-				log.Warn().Err(err).Str("plugin", d.Metadata().Name).Msg("discoverer failed")
+				if ctx.Err() != nil {
+					return // context cancelled, not a real error
+				}
+				name := d.Metadata().Name
+				log.Warn().Err(err).Str("plugin", name).Msg("discoverer failed")
+				e.sendError(friendlyError(name, err))
 			}
 		}(disc)
 	}

@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/echo/internal/engine"
 )
 
 type viewMode int
@@ -22,8 +23,11 @@ type DeviceMsg struct{ Device device.Device }
 // ScanDoneMsg is sent when the scan completes.
 type ScanDoneMsg struct{}
 
-// ScanFunc starts a new scan and returns a channel of discovered devices.
-type ScanFunc func() <-chan device.Device
+// ScanErrorMsg is sent when a plugin reports a non-fatal error.
+type ScanErrorMsg struct{ Error engine.ScanError }
+
+// ScanFunc starts a new scan and returns a device channel and an error channel.
+type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError)
 
 // Model is the top-level Bubble Tea model.
 type Model struct {
@@ -36,14 +40,16 @@ type Model struct {
 	width    int
 	height   int
 	scanning bool
-	deviceCh <-chan device.Device // nil when not scanning async
-	scanFn   ScanFunc            // nil if rescan not supported
+	deviceCh <-chan device.Device       // nil when not scanning async
+	errorCh  <-chan engine.ScanError    // nil when not scanning async
+	scanFn   ScanFunc                   // nil if rescan not supported
+	errors   []engine.ScanError         // accumulated scan errors
 }
 
 // New creates a new TUI model. If deviceCh is non-nil, devices stream in
 // asynchronously and a spinner is shown. If nil, devices is used directly.
 // scanFn is called when the user presses 'r' to rescan.
-func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, scanFn ScanFunc) Model {
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, scanFn ScanFunc) Model {
 	scanning := deviceCh != nil
 	if !scanning {
 		sortDevices(devices)
@@ -55,6 +61,7 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 		topology: newTopologyModel(devices),
 		scanning: scanning,
 		deviceCh: deviceCh,
+		errorCh:  errorCh,
 		scanFn:   scanFn,
 	}
 }
@@ -99,10 +106,24 @@ func waitForDevice(ch <-chan device.Device) tea.Cmd {
 	}
 }
 
+// waitForError returns a command that reads the next error from the channel.
+func waitForError(ch <-chan engine.ScanError) tea.Cmd {
+	if ch == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		se, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return ScanErrorMsg{Error: se}
+	}
+}
+
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
 	if m.deviceCh != nil {
-		return waitForDevice(m.deviceCh)
+		return tea.Batch(waitForDevice(m.deviceCh), waitForError(m.errorCh))
 	}
 	return nil
 }
@@ -116,9 +137,10 @@ func (m *Model) startRescan() tea.Cmd {
 	m.list.cursor = 0
 	m.topology.devices = nil
 	m.topology.cursor = 0
+	m.errors = nil
 	m.scanning = true
-	m.deviceCh = m.scanFn()
-	return waitForDevice(m.deviceCh)
+	m.deviceCh, m.errorCh = m.scanFn()
+	return tea.Batch(waitForDevice(m.deviceCh), waitForError(m.errorCh))
 }
 
 // Update implements tea.Model.
@@ -144,9 +166,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, waitForDevice(m.deviceCh)
 
+	case ScanErrorMsg:
+		m.errors = append(m.errors, msg.Error)
+		return m, waitForError(m.errorCh)
+
 	case ScanDoneMsg:
 		m.scanning = false
 		m.deviceCh = nil
+		m.errorCh = nil
 		return m, nil
 
 	case tea.KeyMsg:
@@ -249,9 +276,9 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) View() string {
 	switch m.mode {
 	case viewList:
-		return m.list.view(m.subnet, m.scanning)
+		return m.list.view(m.subnet, m.scanning, m.errors)
 	case viewTopology:
-		return m.topology.view(m.subnet, m.scanning)
+		return m.topology.view(m.subnet, m.scanning, m.errors)
 	case viewDetail:
 		return m.detail.view()
 	}
