@@ -46,10 +46,8 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
-	if dev.Extras != nil {
-		if _, ok := dev.Extras["snmp.sysname"]; ok {
-			return nil
-		}
+	if dev.HasExtra("snmp.sysname") {
+		return nil
 	}
 
 	timeout := d.Timeout
@@ -87,10 +85,6 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
-	if dev.Extras == nil {
-		dev.Extras = make(map[string]any)
-	}
-
 	for _, vb := range varbinds {
 		oidStr := oidToString(vb.oid)
 		switch oidStr {
@@ -99,24 +93,13 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 			if name == "" {
 				continue
 			}
-			dev.Extras["snmp.sysname"] = name
-
-			// Deduplicated, case-insensitive append.
-			found := false
-			for _, h := range dev.Hostnames {
-				if strings.EqualFold(h, name) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				dev.Hostnames = append(dev.Hostnames, name)
-			}
+			dev.SetExtra("snmp.sysname", name)
+			dev.AddHostname(name)
 
 		case "1.3.6.1.2.1.1.1.0": // sysDescr
 			desc := strings.TrimSpace(vb.value)
 			if desc != "" {
-				dev.Extras["snmp.sysdescr"] = desc
+				dev.SetExtra("snmp.sysdescr", desc)
 			}
 		}
 	}

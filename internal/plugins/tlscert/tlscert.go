@@ -65,11 +65,8 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		timeout = 2 * time.Second
 	}
 
-	// Don't overwrite existing tls.cn.
-	if dev.Extras != nil {
-		if _, ok := dev.Extras["tls.cn"]; ok {
-			return nil
-		}
+	if dev.HasExtra("tls.cn") {
+		return nil
 	}
 
 	ip := dev.IP.String()
@@ -87,35 +84,19 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 
 		cert := state.PeerCertificates[0]
 
-		if dev.Extras == nil {
-			dev.Extras = make(map[string]any)
-		}
-		dev.Extras["tls.cn"] = cert.Subject.CommonName
-		dev.Extras["tls.issuer"] = cert.Issuer.CommonName
-		dev.Extras["tls.san"] = strings.Join(cert.DNSNames, ",")
-		dev.Extras["tls.expiry"] = cert.NotAfter.Format("2006-01-02")
+		dev.SetExtra("tls.cn", cert.Subject.CommonName)
+		dev.SetExtra("tls.issuer", cert.Issuer.CommonName)
+		dev.SetExtra("tls.san", strings.Join(cert.DNSNames, ","))
+		dev.SetExtra("tls.expiry", cert.NotAfter.Format("2006-01-02"))
 
 		// Contribute meaningful hostnames from the certificate.
-		candidates := make([]string, 0, 1+len(cert.DNSNames))
-		if cert.Subject.CommonName != "" {
-			candidates = append(candidates, cert.Subject.CommonName)
+		if isHostname(cert.Subject.CommonName) {
+			dev.AddHostname(cert.Subject.CommonName)
 		}
-		candidates = append(candidates, cert.DNSNames...)
-
-		existing := make(map[string]bool, len(dev.Hostnames))
-		for _, h := range dev.Hostnames {
-			existing[strings.ToLower(h)] = true
-		}
-		for _, name := range candidates {
-			if !isHostname(name) {
-				continue
+		for _, name := range cert.DNSNames {
+			if isHostname(name) {
+				dev.AddHostname(name)
 			}
-			lower := strings.ToLower(name)
-			if existing[lower] {
-				continue
-			}
-			existing[lower] = true
-			dev.Hostnames = append(dev.Hostnames, name)
 		}
 
 		return nil

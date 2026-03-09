@@ -41,11 +41,8 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
-	// Don't overwrite existing LLMNR data.
-	if dev.Extras != nil {
-		if _, ok := dev.Extras["llmnr.name"]; ok {
-			return nil
-		}
+	if dev.HasExtra("llmnr.name") {
+		return nil
 	}
 
 	timeout := d.Timeout
@@ -79,22 +76,8 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
-	if dev.Extras == nil {
-		dev.Extras = make(map[string]any)
-	}
-	dev.Extras["llmnr.name"] = hostname
-
-	// Add to hostnames if not already present.
-	found := false
-	for _, h := range dev.Hostnames {
-		if strings.EqualFold(h, hostname) {
-			found = true
-			break
-		}
-	}
-	if !found {
-		dev.Hostnames = append(dev.Hostnames, hostname)
-	}
+	dev.SetExtra("llmnr.name", hostname)
+	dev.AddHostname(hostname)
 
 	return nil
 }
