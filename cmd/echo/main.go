@@ -168,25 +168,28 @@ func main() {
 	}
 
 	// startScan creates a new engine and starts scanning in the background.
-	startScan := func() (<-chan device.Device, <-chan engine.ScanError, context.CancelFunc) {
+	startScan := func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent, context.CancelFunc) {
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 		out := make(chan device.Device, 64)
 		errCh := make(chan engine.ScanError, 16)
-		cfg := cfg // copy to set Errors per scan
+		evCh := make(chan engine.PluginEvent, 32)
+		cfg := cfg // copy to set channels per scan
 		cfg.Errors = errCh
+		cfg.Events = evCh
 		eng := engine.New(buildRegistry(), cfg)
 		go func() {
 			defer close(errCh)
+			defer close(evCh)
 			if err := eng.Run(ctx, out); err != nil {
 				log.Error().Err(err).Msg("engine error")
 			}
 		}()
-		return out, errCh, cancel
+		return out, errCh, evCh, cancel
 	}
 
 	if flags.JSON {
 		// JSON mode: collect all results then print.
-		out, _, cancel := startScan()
+		out, _, _, cancel := startScan()
 		defer cancel()
 		var devices []device.Device
 		for d := range out {
@@ -202,22 +205,22 @@ func main() {
 	}
 
 	// TUI mode: stream devices in real-time.
-	out, errCh, cancel := startScan()
+	out, errCh, evCh, cancel := startScan()
 	defer cancel()
 
 	// scanFn is called by the TUI when user presses 'r' to rescan.
 	var currentCancel = cancel
-	scanFn := func() (<-chan device.Device, <-chan engine.ScanError) {
+	scanFn := func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
 		// Cancel previous scan.
 		if currentCancel != nil {
 			currentCancel()
 		}
-		ch, ech, c := startScan()
+		ch, ech, ev, c := startScan()
 		currentCancel = c
-		return ch, ech
+		return ch, ech, ev
 	}
 
-	model := tui.New(subnet.String(), nil, out, errCh, scanFn)
+	model := tui.New(subnet.String(), nil, out, errCh, evCh, scanFn)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		log.Fatal().Err(err).Msg("TUI error")

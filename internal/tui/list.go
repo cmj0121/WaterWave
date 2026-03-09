@@ -37,16 +37,17 @@ func isGateway(d device.Device) bool {
 	return ok && v == true
 }
 
-func (m listModel) view(subnet string, scanning bool, errors []engine.ScanError) string {
+func (m listModel) view(subnet string, status string, pluginStatus string, errors []engine.ScanError) string {
 	var b strings.Builder
 
-	status := fmt.Sprintf("Found %d devices", len(m.devices))
-	if scanning {
-		status = fmt.Sprintf("Scanning... %d devices found", len(m.devices))
-	}
 	title := fmt.Sprintf(" Echo ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
-	b.WriteString("\n\n")
+	b.WriteString("\n")
+	if pluginStatus != "" {
+		b.WriteString(pluginStatus)
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
 
 	header := fmt.Sprintf("  %-17s %-19s %-14s %-12s %s",
 		"IP", "MAC", "Hostname", "Vendor", "ms")
