@@ -41,6 +41,13 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
+	// Don't overwrite existing LLMNR data.
+	if dev.Extras != nil {
+		if _, ok := dev.Extras["llmnr.name"]; ok {
+			return nil
+		}
+	}
+
 	timeout := d.Timeout
 	if timeout == 0 {
 		timeout = 2 * time.Second
@@ -72,14 +79,9 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		return nil
 	}
 
-	// Preserve existing value.
 	if dev.Extras == nil {
 		dev.Extras = make(map[string]any)
 	}
-	if _, ok := dev.Extras["llmnr.name"]; ok {
-		return nil
-	}
-
 	dev.Extras["llmnr.name"] = hostname
 
 	// Add to hostnames if not already present.
@@ -217,6 +219,9 @@ func skipDNSName(data []byte, offset int) int {
 		}
 		// Compression pointer (two bytes).
 		if length&0xC0 == 0xC0 {
+			if offset+1 >= len(data) {
+				return -1
+			}
 			return offset + 2
 		}
 		offset += 1 + length
