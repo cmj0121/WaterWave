@@ -171,7 +171,7 @@ func renderBox(d device.Device, selected bool) string {
 		style = styleSelected
 	}
 
-	label := truncate(deviceLabel(d.Hostnames), boxWidth-2)
+	label := truncate(deviceLabel(d), boxWidth-2)
 	ip := shortIP(d)
 	vendor := truncate(d.Vendor, boxWidth-2)
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/xrspace/echo/internal/device"
 	"github.com/xrspace/echo/internal/engine"
 )
 
@@ -40,10 +41,17 @@ func truncate(s string, max int) string {
 	return s
 }
 
-// deviceLabel returns the first hostname or a fallback dash.
-func deviceLabel(hostnames []string) string {
-	if len(hostnames) > 0 {
-		return hostnames[0]
+// deviceLabel returns the first hostname, or the HTTP title, or a dash.
+func deviceLabel(d device.Device) string {
+	if len(d.Hostnames) > 0 {
+		return d.Hostnames[0]
+	}
+	if d.Extras != nil {
+		if title, ok := d.Extras["http.title"]; ok {
+			if s, ok := title.(string); ok && s != "" {
+				return s
+			}
+		}
 	}
 	return "—"
 }

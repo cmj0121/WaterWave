@@ -48,7 +48,7 @@ func (m listModel) view(subnet string, scanning bool, errors []engine.ScanError)
 	b.WriteString("\n")
 
 	for i, d := range m.devices {
-		hostname := truncate(deviceLabel(d.Hostnames), 13)
+		hostname := truncate(deviceLabel(d), 13)
 		mac := "—"
 		if d.MAC != nil {
 			mac = d.MAC.String()

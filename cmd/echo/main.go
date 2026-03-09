@@ -17,9 +17,12 @@ import (
 	"github.com/xrspace/echo/internal/engine"
 	"github.com/xrspace/echo/internal/plugin"
 	"github.com/xrspace/echo/internal/plugins/arp"
+	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/dns"
 	"github.com/xrspace/echo/internal/plugins/icmp"
+	"github.com/xrspace/echo/internal/plugins/mdns"
 	"github.com/xrspace/echo/internal/plugins/oui"
+	"github.com/xrspace/echo/internal/plugins/portscan"
 	"github.com/xrspace/echo/internal/tui"
 )
 
@@ -96,6 +99,11 @@ func main() {
 				Timeout: flags.Timeout,
 			})
 		}
+		if enabled("mdns") {
+			reg.RegisterDiscoverer(&mdns.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
 
 		// Detectors.
 		if enabled("oui") {
@@ -103,6 +111,21 @@ func main() {
 		}
 		if enabled("dns") {
 			reg.RegisterDetector(&dns.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("mdns-services") {
+			reg.RegisterDetector(&mdns.ServiceDetector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("portscan") {
+			reg.RegisterDetector(&portscan.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("http-title") {
+			reg.RegisterDetector(&httptitle.Detector{
 				Timeout: flags.Timeout,
 			})
 		}

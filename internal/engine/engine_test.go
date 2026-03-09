@@ -319,6 +319,57 @@ func (f failingDiscoverer) Scan(_ context.Context, _ net.IPNet, _ chan<- device.
 	return f.err
 }
 
+// ouiMockDetector only sets vendor when MAC is present — mirrors real OUI behavior.
+type ouiMockDetector struct{}
+
+func (o ouiMockDetector) Metadata() plugin.Meta {
+	return plugin.Meta{Name: "oui-mock", Priority: 10}
+}
+
+func (o ouiMockDetector) Detect(_ context.Context, d *device.Device) error {
+	if len(d.MAC) < 3 || d.Vendor != "" {
+		return nil
+	}
+	d.Vendor = "MockVendor"
+	return nil
+}
+
+func TestEngineRerunsDetectorsWhenMACArrivesLater(t *testing.T) {
+	ip := net.IPv4(192, 168, 1, 42)
+	mac := net.HardwareAddr{0xAA, 0xBB, 0xCC, 0x01, 0x02, 0x03}
+
+	reg := plugin.NewRegistry()
+	// First discoverer finds IP only (like ICMP).
+	reg.RegisterDiscoverer(mockDiscoverer{
+		name:    "icmp-like",
+		devices: []device.Device{{IP: ip, DiscoveredBy: []string{"icmp"}}},
+	})
+	// Second discoverer finds IP+MAC (like ARP).
+	reg.RegisterDiscoverer(mockDiscoverer{
+		name:    "arp-like",
+		devices: []device.Device{{IP: ip, MAC: mac, DiscoveredBy: []string{"arp"}}},
+	})
+	// OUI-like detector only works when MAC is present.
+	reg.RegisterDetector(ouiMockDetector{})
+
+	e := engine.New(reg, engine.Config{
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
+	})
+
+	out := make(chan device.Device, 16)
+	_ = e.Run(context.Background(), out)
+
+	var last device.Device
+	for d := range out {
+		last = d
+	}
+
+	if last.Vendor != "MockVendor" {
+		t.Errorf("vendor = %q, want %q — detectors should re-run when MAC arrives after initial discovery", last.Vendor, "MockVendor")
+	}
+}
+
 func TestEngineReportsPluginErrors(t *testing.T) {
 	reg := plugin.NewRegistry()
 	reg.RegisterDiscoverer(failingDiscoverer{
