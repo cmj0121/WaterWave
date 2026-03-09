@@ -49,6 +49,10 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 	}
 	defer func() { _ = conn.Close() }()
 
+	// Enable TTL capture via control messages for OS fingerprinting.
+	rawConn := ipv4.NewPacketConn(conn)
+	_ = rawConn.SetControlMessage(ipv4.FlagTTL, true)
+
 	// Use a worker pool to send pings concurrently.
 	const workers = 64
 
@@ -118,7 +122,7 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 			return ctx.Err()
 		}
 
-		n, peer, err := conn.ReadFrom(buf)
+		n, cm, peer, err := rawConn.ReadFrom(buf)
 		if err != nil {
 			// Timeout or closed connection — we are done.
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
@@ -157,10 +161,17 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 			latency = time.Since(sent)
 		}
 
-		results <- device.Device{
+		dev := device.Device{
 			IP:           engine.DupIP(peerIP),
 			Latency:      latency,
 			DiscoveredBy: []string{"icmp"},
 		}
+
+		// Store TTL for OS fingerprinting.
+		if cm != nil && cm.TTL > 0 {
+			dev.Extras = map[string]any{"ttl": cm.TTL}
+		}
+
+		results <- dev
 	}
 }
