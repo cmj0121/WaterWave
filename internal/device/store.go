@@ -22,7 +22,23 @@ func NewStore() *Store {
 func (s *Store) Merge(d Device) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.mergeLocked(d)
+}
 
+// MergeAndGet merges the device and returns a safe copy of the merged result
+// under a single lock acquisition. The returned bool is true if this IP
+// was seen for the first time.
+func (s *Store) MergeAndGet(d Device) (Device, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := d.IP.String()
+	_, existed := s.devices[key]
+	s.mergeLocked(d)
+	return *s.devices[key], !existed
+}
+
+func (s *Store) mergeLocked(d Device) {
 	key := d.IP.String()
 	existing, ok := s.devices[key]
 	if !ok {

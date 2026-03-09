@@ -1,0 +1,113 @@
+package engine
+
+import (
+	"context"
+	"net"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/echo/internal/plugin"
+)
+
+// Config holds engine runtime parameters.
+type Config struct {
+	Subnet net.IPNet
+	SelfIP net.IP            // the local machine's IP (emitted as "self" device)
+	SelfMAC net.HardwareAddr // the local machine's MAC
+	Logger zerolog.Logger
+}
+
+// Engine orchestrates discoverers and detectors.
+type Engine struct {
+	registry *plugin.Registry
+	store    *device.Store
+	config   Config
+}
+
+// New creates a new engine with the given registry and config.
+func New(registry *plugin.Registry, config Config) *Engine {
+	return &Engine{
+		registry: registry,
+		store:    device.NewStore(),
+		config:   config,
+	}
+}
+
+// Run executes all discoverers concurrently and streams enriched devices
+// to the output channel as they arrive. Each new or updated device is
+// run through the detector pipeline before being emitted.
+// The output channel is closed when all work is done.
+func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
+	defer close(out)
+
+	log := e.config.Logger
+
+	// Emit self-device (the local machine) immediately.
+	if e.config.SelfIP != nil {
+		self := device.Device{
+			IP:           e.config.SelfIP,
+			MAC:          e.config.SelfMAC,
+			FirstSeen:    time.Now(),
+			DiscoveredBy: []string{"self"},
+			Extras:       map[string]any{"self": true},
+		}
+		e.store.Merge(self)
+		out <- self
+	}
+
+	// Run all discoverers concurrently, streaming into raw channel.
+	raw := make(chan device.Device, 64)
+	var wg sync.WaitGroup
+
+	for _, disc := range e.registry.Discoverers() {
+		meta := disc.Metadata()
+		log.Info().Str("plugin", meta.Name).Msg("starting discoverer")
+
+		wg.Add(1)
+		go func(d plugin.Discoverer) {
+			defer wg.Done()
+			if err := d.Scan(ctx, e.config.Subnet, raw); err != nil {
+				log.Warn().Err(err).Str("plugin", d.Metadata().Name).Msg("discoverer failed")
+			}
+		}(disc)
+	}
+
+	go func() {
+		wg.Wait()
+		close(raw)
+	}()
+
+	// Stream: merge each device as it arrives, run detectors on new IPs, emit.
+	detectors := e.registry.Detectors()
+	count := 0
+
+	for d := range raw {
+		if d.FirstSeen.IsZero() {
+			d.FirstSeen = time.Now()
+		}
+
+		// MergeAndGet returns a safe copy and whether this IP is new.
+		merged, isNew := e.store.MergeAndGet(d)
+
+		// Only run detectors on first discovery of each IP to avoid
+		// redundant work (detectors may do network I/O).
+		if isNew {
+			for _, det := range detectors {
+				if err := det.Detect(ctx, &merged); err != nil {
+					log.Warn().Err(err).
+						Str("plugin", det.Metadata().Name).
+						Str("ip", merged.IP.String()).
+						Msg("detector failed")
+				}
+			}
+		}
+
+		out <- merged
+		count++
+	}
+
+	log.Info().Int("count", count).Msg("scan complete")
+	return nil
+}

@@ -22,19 +22,25 @@ func newTopologyModel(devices []device.Device) topologyModel {
 // boxWidth is the fixed width of each device box.
 const boxWidth = 12
 
+const topoHints = " ←→/h navigate  Enter detail  l/Esc list  r rescan  q quit"
+
 var (
 	boxTop = "┌" + strings.Repeat("─", boxWidth-2) + "┐"
 	boxBot = "└" + strings.Repeat("─", boxWidth-2) + "┘"
 )
 
-func (m topologyModel) view(subnet string) string {
+func (m topologyModel) view(subnet string, scanning bool) string {
 	if len(m.devices) == 0 {
 		return "No devices found."
 	}
 
 	var b strings.Builder
 
-	title := fmt.Sprintf(" Echo ─ Topology ─ %s", subnet)
+	status := fmt.Sprintf("%d devices", len(m.devices))
+	if scanning {
+		status = fmt.Sprintf("Scanning... %d devices", len(m.devices))
+	}
+	title := fmt.Sprintf(" Echo ─ Topology ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
 	b.WriteString("\n\n")
 
@@ -59,6 +65,8 @@ func (m topologyModel) view(subnet string) string {
 	}
 
 	if len(children) == 0 {
+		b.WriteString("\n")
+		b.WriteString(styleStatus.Render(topoHints))
 		return b.String()
 	}
 
@@ -142,7 +150,7 @@ func (m topologyModel) view(subnet string) string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styleStatus.Render(" ←→/hl navigate  Enter detail  l list  r rescan  q quit"))
+	b.WriteString(styleStatus.Render(topoHints))
 
 	return b.String()
 }

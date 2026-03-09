@@ -20,10 +20,22 @@ func newListModel(devices []device.Device) listModel {
 	}
 }
 
-func (m listModel) view(subnet string) string {
+func isSelf(d device.Device) bool {
+	if d.Extras == nil {
+		return false
+	}
+	v, ok := d.Extras["self"]
+	return ok && v == true
+}
+
+func (m listModel) view(subnet string, scanning bool) string {
 	var b strings.Builder
 
-	title := fmt.Sprintf(" Echo ─ %s ─ Found %d devices", subnet, len(m.devices))
+	status := fmt.Sprintf("Found %d devices", len(m.devices))
+	if scanning {
+		status = fmt.Sprintf("Scanning... %d devices found", len(m.devices))
+	}
+	title := fmt.Sprintf(" Echo ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
 	b.WriteString("\n\n")
 
@@ -45,8 +57,13 @@ func (m listModel) view(subnet string) string {
 			vendor = "—"
 		}
 
-		line := fmt.Sprintf("%-17s %-19s %-14s %-12s %d",
-			d.IP.String(), mac, hostname, vendor, d.Latency.Milliseconds())
+		selfTag := ""
+		if isSelf(d) {
+			selfTag = " (you)"
+		}
+
+		line := fmt.Sprintf("%-17s %-19s %-14s %-12s %d%s",
+			d.IP.String(), mac, hostname, vendor, d.Latency.Milliseconds(), selfTag)
 
 		if i == m.cursor {
 			b.WriteString(styleSelected.Render("▶ " + line))
