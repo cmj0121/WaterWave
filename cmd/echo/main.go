@@ -64,11 +64,17 @@ func main() {
 		})
 	}
 
-	// Create engine.
-	eng := engine.New(reg, engine.Config{
+	// Build engine config with self-device info.
+	cfg := engine.Config{
 		Subnet: subnet,
 		Logger: log,
-	})
+	}
+	if ifaceInfo != nil {
+		cfg.SelfIP = ifaceInfo.IP
+		cfg.SelfMAC = ifaceInfo.Interface.HardwareAddr
+	}
+
+	eng := engine.New(reg, cfg)
 
 	// Run scan with cancellation support.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -81,14 +87,13 @@ func main() {
 		}
 	}()
 
-	// Collect results.
-	var devices []device.Device
-	for d := range out {
-		log.Debug().Str("ip", d.IP.String()).Msg("discovered device")
-		devices = append(devices, d)
-	}
-
 	if flags.JSON {
+		// JSON mode: collect all results then print.
+		var devices []device.Device
+		for d := range out {
+			log.Debug().Str("ip", d.IP.String()).Msg("discovered device")
+			devices = append(devices, d)
+		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(devices); err != nil {
@@ -97,7 +102,8 @@ func main() {
 		return
 	}
 
-	model := tui.New(subnet.String(), devices)
+	// TUI mode: stream devices in real-time.
+	model := tui.New(subnet.String(), nil, out)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		log.Fatal().Err(err).Msg("TUI error")

@@ -263,6 +263,46 @@ func TestEngineStreamsDevicesAsTheyArrive(t *testing.T) {
 	}
 }
 
+func TestEngineEmitsSelfDevice(t *testing.T) {
+	reg := plugin.NewRegistry()
+
+	selfIP := net.IPv4(192, 168, 1, 50)
+	selfMAC := net.HardwareAddr{0xde, 0xad, 0xbe, 0xef, 0x00, 0x01}
+
+	e := engine.New(reg, engine.Config{
+		Subnet:  testSubnet(),
+		SelfIP:  selfIP,
+		SelfMAC: selfMAC,
+		Logger:  zerolog.Nop(),
+	})
+
+	out := make(chan device.Device, 16)
+	_ = e.Run(context.Background(), out)
+
+	var devices []device.Device
+	for d := range out {
+		devices = append(devices, d)
+	}
+
+	if len(devices) != 1 {
+		t.Fatalf("expected 1 self-device, got %d", len(devices))
+	}
+
+	d := devices[0]
+	if !d.IP.Equal(selfIP) {
+		t.Errorf("self IP = %v, want %v", d.IP, selfIP)
+	}
+	if d.MAC.String() != selfMAC.String() {
+		t.Errorf("self MAC = %v, want %v", d.MAC, selfMAC)
+	}
+	if len(d.DiscoveredBy) != 1 || d.DiscoveredBy[0] != "self" {
+		t.Errorf("discoveredBy = %v, want [self]", d.DiscoveredBy)
+	}
+	if d.Extras["self"] != true {
+		t.Error("self device should have extras[self]=true")
+	}
+}
+
 func TestEngineWithNoDiscoverers(t *testing.T) {
 	reg := plugin.NewRegistry()
 

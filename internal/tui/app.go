@@ -16,6 +16,12 @@ const (
 	viewDetail
 )
 
+// DeviceMsg is sent when a new device is discovered during scanning.
+type DeviceMsg struct{ Device device.Device }
+
+// ScanDoneMsg is sent when the scan completes.
+type ScanDoneMsg struct{}
+
 // Model is the top-level Bubble Tea model.
 type Model struct {
 	mode     viewMode
@@ -26,16 +32,24 @@ type Model struct {
 	detail   detailModel
 	width    int
 	height   int
+	scanning bool
+	deviceCh <-chan device.Device // nil when not scanning async
 }
 
-// New creates a new TUI model with the given devices.
-func New(subnet string, devices []device.Device) Model {
-	sortDevices(devices)
+// New creates a new TUI model. If deviceCh is non-nil, devices stream in
+// asynchronously and a spinner is shown. If nil, devices is used directly.
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device) Model {
+	scanning := deviceCh != nil
+	if !scanning {
+		sortDevices(devices)
+	}
 	return Model{
 		mode:     viewList,
 		subnet:   subnet,
 		list:     newListModel(devices),
 		topology: newTopologyModel(devices),
+		scanning: scanning,
+		deviceCh: deviceCh,
 	}
 }
 
@@ -68,8 +82,22 @@ func deviceAt(devices []device.Device, cursor int) *device.Device {
 	return &devices[cursor]
 }
 
+// waitForDevice returns a command that reads the next device from the channel.
+func waitForDevice(ch <-chan device.Device) tea.Cmd {
+	return func() tea.Msg {
+		d, ok := <-ch
+		if !ok {
+			return ScanDoneMsg{}
+		}
+		return DeviceMsg{Device: d}
+	}
+}
+
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
+	if m.deviceCh != nil {
+		return waitForDevice(m.deviceCh)
+	}
 	return nil
 }
 
@@ -82,6 +110,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.list.width = msg.Width
 		m.list.height = msg.Height
 		m.topology.width = msg.Width
+		return m, nil
+
+	case DeviceMsg:
+		m.list.devices = appendAndSort(m.list.devices, msg.Device)
+		m.topology.devices = m.list.devices
+		// Keep cursor in bounds.
+		if m.list.cursor >= len(m.list.devices) {
+			m.list.cursor = len(m.list.devices) - 1
+		}
+		if m.topology.cursor >= len(m.topology.devices) {
+			m.topology.cursor = len(m.topology.devices) - 1
+		}
+		return m, waitForDevice(m.deviceCh)
+
+	case ScanDoneMsg:
+		m.scanning = false
+		m.deviceCh = nil
 		return m, nil
 
 	case tea.KeyMsg:
@@ -100,6 +145,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// appendAndSort adds a device (or updates an existing one by IP) and re-sorts.
+func appendAndSort(devices []device.Device, d device.Device) []device.Device {
+	for i, existing := range devices {
+		if existing.IP.Equal(d.IP) {
+			devices[i] = d
+			return devices
+		}
+	}
+	devices = append(devices, d)
+	sortDevices(devices)
+	return devices
 }
 
 func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -163,7 +221,7 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) View() string {
 	switch m.mode {
 	case viewList:
-		return m.list.view(m.subnet)
+		return m.list.view(m.subnet, m.scanning)
 	case viewTopology:
 		return m.topology.view(m.subnet)
 	case viewDetail:

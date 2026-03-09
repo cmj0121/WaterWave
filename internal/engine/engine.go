@@ -14,6 +14,8 @@ import (
 // Config holds engine runtime parameters.
 type Config struct {
 	Subnet net.IPNet
+	SelfIP net.IP            // the local machine's IP (emitted as "self" device)
+	SelfMAC net.HardwareAddr // the local machine's MAC
 	Logger zerolog.Logger
 }
 
@@ -41,6 +43,19 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 	defer close(out)
 
 	log := e.config.Logger
+
+	// Emit self-device (the local machine) immediately.
+	if e.config.SelfIP != nil {
+		self := device.Device{
+			IP:           e.config.SelfIP,
+			MAC:          e.config.SelfMAC,
+			FirstSeen:    time.Now(),
+			DiscoveredBy: []string{"self"},
+			Extras:       map[string]any{"self": true},
+		}
+		e.store.Merge(self)
+		out <- self
+	}
 
 	// Run all discoverers concurrently, streaming into raw channel.
 	raw := make(chan device.Device, 64)
