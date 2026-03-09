@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -52,6 +53,9 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 			FirstSeen:    time.Now(),
 			DiscoveredBy: []string{"self"},
 			Extras:       map[string]any{"self": true},
+		}
+		if hostname, err := os.Hostname(); err == nil && hostname != "" {
+			self.Hostnames = []string{hostname}
 		}
 		e.store.Merge(self)
 		out <- self

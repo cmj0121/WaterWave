@@ -67,7 +67,7 @@ func TestNewSortsDevicesByIP(t *testing.T) {
 		{IP: net.IPv4(192, 168, 1, 1)},
 		{IP: net.IPv4(192, 168, 1, 10)},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil)
 	view := m.View()
 
 	// In the rendered output, .1 should appear before .10, which should appear before .42.
@@ -84,7 +84,7 @@ func TestNewSortsDevicesByIP(t *testing.T) {
 }
 
 func TestListViewContainsDeviceInfo(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	view := m.View()
 
 	for _, want := range []string{"192.168.1.1", "gateway", "Ubiquiti", "192.168.1.10", "macbook", "Apple"} {
@@ -95,7 +95,7 @@ func TestListViewContainsDeviceInfo(t *testing.T) {
 }
 
 func TestListViewShowsSubnetAndCount(t *testing.T) {
-	m := tui.New("10.0.0.0/24", testDevices(), nil)
+	m := tui.New("10.0.0.0/24", testDevices(), nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "10.0.0.0/24") {
@@ -107,7 +107,7 @@ func TestListViewShowsSubnetAndCount(t *testing.T) {
 }
 
 func TestNavigateToTopologyView(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("t"))
 	view := m.View()
 
@@ -120,7 +120,7 @@ func TestNavigateToTopologyView(t *testing.T) {
 }
 
 func TestNavigateToDetailView(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("enter"))
 	view := m.View()
 
@@ -136,7 +136,7 @@ func TestNavigateToDetailView(t *testing.T) {
 }
 
 func TestDetailViewShowsExtras(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("j"))
 	m = send(m, key("j"))
 	m = send(m, key("enter"))
@@ -151,7 +151,7 @@ func TestDetailViewShowsExtras(t *testing.T) {
 }
 
 func TestDetailViewEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("enter"))
 	m = send(m, key("esc"))
 	view := m.View()
@@ -165,7 +165,7 @@ func TestDetailViewEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyViewEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("enter"))
 	m = send(m, key("esc"))
@@ -177,7 +177,7 @@ func TestTopologyViewEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("t"))
 	view := m.View()
 	if !strings.Contains(view, "Topology") {
@@ -195,7 +195,7 @@ func TestTopologyEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyBKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("b"))
 	view := m.View()
@@ -206,7 +206,7 @@ func TestTopologyBKeyReturnsToList(t *testing.T) {
 }
 
 func TestTopologyLKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("l"))
 	view := m.View()
@@ -220,7 +220,7 @@ func TestTopologyLKeyReturnsToList(t *testing.T) {
 }
 
 func TestDetailViewBKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil)
 	m = send(m, key("enter"))
 	m = send(m, key("b"))
 	view := m.View()
@@ -234,7 +234,7 @@ func TestDetailViewBKeyReturnsToList(t *testing.T) {
 }
 
 func TestEmptyDeviceList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", nil, nil)
+	m := tui.New("192.168.1.0/24", nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "0 devices") {
@@ -244,7 +244,7 @@ func TestEmptyDeviceList(t *testing.T) {
 
 func TestAsyncScanShowsScanningStatus(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch)
+	m := tui.New("192.168.1.0/24", nil, ch, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "Scanning...") {
@@ -254,7 +254,7 @@ func TestAsyncScanShowsScanningStatus(t *testing.T) {
 
 func TestAsyncScanReceivesDevices(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch)
+	m := tui.New("192.168.1.0/24", nil, ch, nil)
 
 	// Simulate a device arriving.
 	ch <- device.Device{
@@ -279,7 +279,7 @@ func TestAsyncScanReceivesDevices(t *testing.T) {
 
 func TestAsyncScanDoneStopsSpinner(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch)
+	m := tui.New("192.168.1.0/24", nil, ch, nil)
 
 	m = send(m, tui.ScanDoneMsg{})
 	view := m.View()
@@ -300,10 +300,33 @@ func TestSelfDeviceMarkedInList(t *testing.T) {
 			Extras:       map[string]any{"self": true},
 		},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "(you)") {
 		t.Error("self-device should be marked with (you)")
+	}
+}
+
+func TestRescanClearsAndRestarts(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, func() <-chan device.Device {
+		ch := make(chan device.Device, 10)
+		ch <- device.Device{IP: net.IPv4(10, 0, 0, 1)}
+		close(ch)
+		return ch
+	})
+
+	// Should have 3 devices initially.
+	view := m.View()
+	if !strings.Contains(view, "3 devices") {
+		t.Fatal("expected 3 devices initially")
+	}
+
+	// Press 'r' to rescan.
+	m = send(m, key("r"))
+	view = m.View()
+
+	if !strings.Contains(view, "Scanning...") {
+		t.Error("should show scanning status after rescan")
 	}
 }
