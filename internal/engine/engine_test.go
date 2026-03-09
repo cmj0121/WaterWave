@@ -443,6 +443,57 @@ func TestEngineMarksGatewayDevice(t *testing.T) {
 	}
 }
 
+func TestEngineEmitsPluginEvents(t *testing.T) {
+	reg := plugin.NewRegistry()
+	reg.RegisterDiscoverer(&mockDiscoverer{
+		name:    "test-disc",
+		devices: []device.Device{{IP: net.IPv4(10, 0, 0, 1)}},
+	})
+	reg.RegisterDetector(&mockDetector{
+		name: "test-det",
+		tag:  "TestVendor",
+	})
+
+	evCh := make(chan engine.PluginEvent, 32)
+	e := engine.New(reg, engine.Config{
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
+		Events: evCh,
+	})
+
+	out := make(chan device.Device, 16)
+	if err := e.Run(context.Background(), out); err != nil {
+		t.Fatal(err)
+	}
+	// Drain devices.
+	for range out {
+	}
+	close(evCh)
+
+	events := make(map[string][]string) // plugin → phases
+	for ev := range evCh {
+		events[ev.Plugin] = append(events[ev.Plugin], ev.Phase)
+	}
+
+	// Discoverer should have start and done.
+	discPhases := events["test-disc"]
+	if len(discPhases) < 2 {
+		t.Fatalf("expected start+done for discoverer, got %v", discPhases)
+	}
+	if discPhases[0] != "start" || discPhases[len(discPhases)-1] != "done" {
+		t.Errorf("discoverer phases: got %v, want [start ... done]", discPhases)
+	}
+
+	// Detector should have start and done.
+	detPhases := events["test-det"]
+	if len(detPhases) < 2 {
+		t.Fatalf("expected start+done for detector, got %v", detPhases)
+	}
+	if detPhases[0] != "start" || detPhases[len(detPhases)-1] != "done" {
+		t.Errorf("detector phases: got %v, want [start ... done]", detPhases)
+	}
+}
+
 func TestEngineWithNoDiscoverers(t *testing.T) {
 	reg := plugin.NewRegistry()
 

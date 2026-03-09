@@ -519,3 +519,46 @@ func TestMultiplePluginEventsShowSorted(t *testing.T) {
 		t.Error("plugins should be sorted alphabetically (arp before icmp)")
 	}
 }
+
+func TestRescanClearsPluginStatus(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	// Add a plugin event before rescan.
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp", Phase: "done", Kind: "discoverer",
+	}})
+	view := m.View()
+	if !strings.Contains(view, "arp") {
+		t.Fatal("should show plugin before rescan")
+	}
+
+	// Rescan should clear plugins.
+	m = send(m, key("r"))
+	view = m.View()
+	if strings.Contains(view, "Plugins:") {
+		t.Error("rescan should clear plugin status")
+	}
+}
+
+func TestRescanResetsElapsedTime(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	// Press 'r' to rescan.
+	m = send(m, key("r"))
+	view := m.View()
+
+	if !strings.Contains(view, "Scanning...") {
+		t.Error("should show scanning status after rescan")
+	}
+	if !strings.Contains(view, "0 devices") {
+		t.Error("should show 0 devices after rescan clears list")
+	}
+}
