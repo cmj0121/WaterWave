@@ -74,7 +74,13 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 		factory = defaultHandleFactory
 	}
 
-	handle, packetSource, err := factory(d.Iface.Name, timeout)
+	// Use a short pcap read timeout so packets are delivered promptly rather
+	// than buffered for the full scan duration. On macOS (BPF), pcap buffers
+	// packets until the read timeout expires — using the same value for both
+	// the pcap timeout and scan deadline causes a race where the deadline
+	// fires before pcap delivers its first batch.
+	pcapTimeout := 100 * time.Millisecond
+	handle, packetSource, err := factory(d.Iface.Name, pcapTimeout)
 	if err != nil {
 		return fmt.Errorf("arp: open pcap on %s: %w", d.Iface.Name, err)
 	}

@@ -149,9 +149,11 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		// MergeAndGet returns a safe copy and whether this IP is new.
 		merged, isNew := e.store.MergeAndGet(d)
 
-		// Only run detectors on first discovery of each IP to avoid
-		// redundant work (detectors may do network I/O).
-		if isNew {
+		// Run detectors on first discovery, or when new enrichable data
+		// arrived (e.g., MAC from ARP after ICMP found IP first). Detectors
+		// already short-circuit via non-overwriting checks, so re-runs are cheap.
+		needDetectors := isNew || (len(merged.MAC) >= 3 && merged.Vendor == "")
+		if needDetectors {
 			for _, det := range detectors {
 				if err := det.Detect(ctx, &merged); err != nil {
 					log.Warn().Err(err).
