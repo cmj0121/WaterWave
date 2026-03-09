@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/signal"
@@ -107,6 +108,21 @@ func main() {
 		}
 
 		return reg
+	}
+
+	if flags.Plugins {
+		reg := buildRegistry()
+		fmt.Println("Discoverers:")
+		for _, d := range reg.Discoverers() {
+			m := d.Metadata()
+			fmt.Printf("  %-10s  priority=%-3d  provides=%v\n", m.Name, m.Priority, m.Provides)
+		}
+		fmt.Println("Detectors:")
+		for _, d := range reg.Detectors() {
+			m := d.Metadata()
+			fmt.Printf("  %-10s  priority=%-3d  provides=%v\n", m.Name, m.Priority, m.Provides)
+		}
+		return
 	}
 
 	// startScan creates a new engine and starts scanning in the background.
