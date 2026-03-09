@@ -1,6 +1,7 @@
 package device
 
 import (
+	"net"
 	"sync"
 )
 
@@ -76,6 +77,13 @@ func (s *Store) Merge(d Device) {
 			}
 		}
 	}
+}
+
+// Get returns a pointer to the device with the given IP, or nil if not found.
+func (s *Store) Get(ip net.IP) *Device {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.devices[ip.String()]
 }
 
 // All returns a snapshot of all devices.

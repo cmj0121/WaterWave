@@ -96,8 +96,8 @@ func TestEngineMergesFromMultipleDiscoverers(t *testing.T) {
 	})
 
 	e := engine.New(reg, engine.Config{
-		Subnet:  testSubnet(),
-		Logger:  zerolog.Nop(),
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
 	})
 
 	out := make(chan device.Device, 16)
@@ -106,24 +106,27 @@ func TestEngineMergesFromMultipleDiscoverers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var devices []device.Device
+	// Streaming engine emits each time a device arrives — same IP emits twice.
+	// The last emission should have the fully merged data.
+	var last device.Device
+	var count int
 	for d := range out {
-		devices = append(devices, d)
+		last = d
+		count++
 	}
 
-	if len(devices) != 1 {
-		t.Fatalf("expected 1 merged device, got %d", len(devices))
+	if count != 2 {
+		t.Fatalf("expected 2 emissions (streaming), got %d", count)
 	}
 
-	d := devices[0]
-	if d.MAC == nil {
+	if last.MAC == nil {
 		t.Error("MAC should be preserved from disc-a")
 	}
-	if len(d.Hostnames) != 1 || d.Hostnames[0] != "myhost" {
-		t.Errorf("hostnames = %v, want [myhost]", d.Hostnames)
+	if len(last.Hostnames) != 1 || last.Hostnames[0] != "myhost" {
+		t.Errorf("hostnames = %v, want [myhost]", last.Hostnames)
 	}
-	if len(d.DiscoveredBy) != 2 {
-		t.Errorf("discoveredBy = %v, want 2 entries", d.DiscoveredBy)
+	if len(last.DiscoveredBy) != 2 {
+		t.Errorf("discoveredBy = %v, want 2 entries", last.DiscoveredBy)
 	}
 }
 
@@ -171,6 +174,92 @@ func TestEngineSetsFirstSeen(t *testing.T) {
 	d := <-out
 	if d.FirstSeen.Before(before) {
 		t.Error("FirstSeen should be set by engine")
+	}
+}
+
+// slowDiscoverer blocks until context is cancelled.
+type slowDiscoverer struct{ name string }
+
+func (s slowDiscoverer) Metadata() plugin.Meta {
+	return plugin.Meta{Name: s.name, Priority: 10}
+}
+
+func (s slowDiscoverer) Scan(ctx context.Context, _ net.IPNet, _ chan<- device.Device) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestEngineRespectsContextCancellation(t *testing.T) {
+	reg := plugin.NewRegistry()
+	reg.RegisterDiscoverer(slowDiscoverer{name: "slow"})
+
+	e := engine.New(reg, engine.Config{
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	out := make(chan device.Device, 16)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- e.Run(ctx, out)
+	}()
+
+	// Cancel after a short delay.
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("engine did not stop after context cancellation")
+	}
+
+	// Output channel should be closed.
+	_, ok := <-out
+	if ok {
+		t.Error("expected output channel to be closed")
+	}
+}
+
+func TestEngineStreamsDevicesAsTheyArrive(t *testing.T) {
+	reg := plugin.NewRegistry()
+	reg.RegisterDiscoverer(mockDiscoverer{
+		name: "fast",
+		devices: []device.Device{
+			{IP: net.IPv4(192, 168, 1, 1)},
+			{IP: net.IPv4(192, 168, 1, 2)},
+			{IP: net.IPv4(192, 168, 1, 3)},
+		},
+	})
+	reg.RegisterDetector(mockDetector{name: "tagger", tag: "Streamed"})
+
+	e := engine.New(reg, engine.Config{
+		Subnet: testSubnet(),
+		Logger: zerolog.Nop(),
+	})
+
+	out := make(chan device.Device, 16)
+	_ = e.Run(context.Background(), out)
+
+	var devices []device.Device
+	for d := range out {
+		devices = append(devices, d)
+	}
+
+	if len(devices) != 3 {
+		t.Fatalf("expected 3 streamed devices, got %d", len(devices))
+	}
+
+	// Each device should have been enriched by the detector.
+	for _, d := range devices {
+		if d.Vendor != "Streamed" {
+			t.Errorf("device %s vendor = %q, want %q", d.IP, d.Vendor, "Streamed")
+		}
 	}
 }
 

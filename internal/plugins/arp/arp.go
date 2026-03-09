@@ -14,10 +14,38 @@ import (
 	"github.com/xrspace/echo/internal/plugin"
 )
 
+// PacketHandle abstracts the pcap handle operations used by the ARP scanner.
+type PacketHandle interface {
+	WritePacketData(data []byte) error
+	SetBPFFilter(expr string) error
+	LinkType() layers.LinkType
+	Close()
+}
+
+// PacketSource abstracts the packet reading side.
+type PacketSource interface {
+	Packets() chan gopacket.Packet
+}
+
+// HandleFactory creates a PacketHandle and a PacketSource for the given interface.
+type HandleFactory func(ifaceName string, timeout time.Duration) (PacketHandle, PacketSource, error)
+
+// defaultHandleFactory uses pcap.OpenLive — the production path.
+func defaultHandleFactory(ifaceName string, timeout time.Duration) (PacketHandle, PacketSource, error) {
+	handle, err := pcap.OpenLive(ifaceName, 128, false, timeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	src := gopacket.NewPacketSource(handle, handle.LinkType())
+	return handle, src, nil
+}
+
 // Discoverer implements ARP-based device discovery.
 type Discoverer struct {
-	Timeout time.Duration
-	Iface   *net.Interface
+	Timeout       time.Duration
+	Iface         *net.Interface
+	handleFactory HandleFactory
+	srcIP         net.IP // override for testing; when nil, engine.IPv4 is used
 }
 
 // Metadata returns the plugin metadata.
@@ -41,8 +69,12 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 		timeout = 2 * time.Second
 	}
 
-	// Open pcap handle — 128 bytes is enough for ARP frames (~42 bytes).
-	handle, err := pcap.OpenLive(d.Iface.Name, 128, false, timeout)
+	factory := d.handleFactory
+	if factory == nil {
+		factory = defaultHandleFactory
+	}
+
+	handle, packetSource, err := factory(d.Iface.Name, timeout)
 	if err != nil {
 		return fmt.Errorf("arp: open pcap on %s: %w", d.Iface.Name, err)
 	}
@@ -53,14 +85,17 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 	}
 
 	srcMAC := d.Iface.HardwareAddr
-	srcIP, err := engine.IPv4(d.Iface)
-	if err != nil {
-		return fmt.Errorf("arp: %w", err)
+	srcIP := d.srcIP
+	if srcIP == nil {
+		var err2 error
+		srcIP, err2 = engine.IPv4(d.Iface)
+		if err2 != nil {
+			return fmt.Errorf("arp: %w", err2)
+		}
 	}
 
 	// Start reading replies concurrently before sending requests,
 	// so we don't miss early replies.
-	packetSource := gopacket.NewPacketSource(handle, handle.LinkType())
 	packets := packetSource.Packets()
 
 	sendStart := time.Now()
@@ -122,7 +157,7 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 // Reusable serialize buffer and options — allocated once.
 var serializeOpts = gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}
 
-func sendARP(handle *pcap.Handle, srcMAC net.HardwareAddr, srcIP, dstIP net.IP) error {
+func sendARP(handle PacketHandle, srcMAC net.HardwareAddr, srcIP, dstIP net.IP) error {
 	eth := layers.Ethernet{
 		SrcMAC:       srcMAC,
 		DstMAC:       net.HardwareAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff},

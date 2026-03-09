@@ -118,6 +118,25 @@ func TestStoreMergeExtrasNoOverwrite(t *testing.T) {
 	}
 }
 
+func TestStoreGetByIP(t *testing.T) {
+	s := device.NewStore()
+	ip := net.IPv4(192, 168, 1, 50)
+	s.Merge(device.Device{IP: ip, Vendor: "TestCo"})
+
+	d := s.Get(ip)
+	if d == nil {
+		t.Fatal("expected to find device")
+	}
+	if d.Vendor != "TestCo" {
+		t.Errorf("vendor = %q, want %q", d.Vendor, "TestCo")
+	}
+
+	missing := s.Get(net.IPv4(10, 0, 0, 99))
+	if missing != nil {
+		t.Error("expected nil for missing IP")
+	}
+}
+
 func TestStoreMergeDoesNotOverwriteMAC(t *testing.T) {
 	s := device.NewStore()
 	ip := net.IPv4(10, 0, 0, 1)

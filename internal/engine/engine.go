@@ -33,15 +33,16 @@ func New(registry *plugin.Registry, config Config) *Engine {
 	}
 }
 
-// Run executes all discoverers concurrently, merges results into the store,
-// runs detectors on each device, and sends enriched devices to the output channel.
+// Run executes all discoverers concurrently and streams enriched devices
+// to the output channel as they arrive. Each new or updated device is
+// run through the detector pipeline before being emitted.
 // The output channel is closed when all work is done.
 func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 	defer close(out)
 
 	log := e.config.Logger
 
-	// Phase 1: Run all discoverers concurrently.
+	// Run all discoverers concurrently, streaming into raw channel.
 	raw := make(chan device.Device, 64)
 	var wg sync.WaitGroup
 
@@ -58,36 +59,40 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		}(disc)
 	}
 
-	// Close raw channel when all discoverers finish.
 	go func() {
 		wg.Wait()
 		close(raw)
 	}()
 
-	// Phase 2: Merge incoming devices into the store.
+	// Stream: merge each device as it arrives, run detectors, emit.
+	detectors := e.registry.Detectors()
+	count := 0
+
 	for d := range raw {
 		if d.FirstSeen.IsZero() {
 			d.FirstSeen = time.Now()
 		}
 		e.store.Merge(d)
-	}
 
-	// Phase 3: Run detector pipeline on each merged device.
-	devices := e.store.All()
-	detectors := e.registry.Detectors()
+		// Get the merged version (may have data from earlier discoverers).
+		merged := e.store.Get(d.IP)
+		if merged == nil {
+			continue
+		}
 
-	for i := range devices {
 		for _, det := range detectors {
-			if err := det.Detect(ctx, &devices[i]); err != nil {
+			if err := det.Detect(ctx, merged); err != nil {
 				log.Warn().Err(err).
 					Str("plugin", det.Metadata().Name).
-					Str("ip", devices[i].IP.String()).
+					Str("ip", merged.IP.String()).
 					Msg("detector failed")
 			}
 		}
-		out <- devices[i]
+
+		out <- *merged
+		count++
 	}
 
-	log.Info().Int("count", len(devices)).Msg("scan complete")
+	log.Info().Int("count", count).Msg("scan complete")
 	return nil
 }
