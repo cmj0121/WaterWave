@@ -2,8 +2,8 @@ package mdns
 
 import (
 	"context"
-	"fmt"
 	"net"
+	"sort"
 	"strings"
 	"time"
 
@@ -89,7 +89,6 @@ func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []stri
 	buf := make([]byte, 4096)
 
 	for ctx.Err() == nil {
-
 		n, err := conn.Read(buf)
 		if err != nil {
 			break
@@ -101,10 +100,11 @@ func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []stri
 		}
 	}
 
-	var result []string
+	result := make([]string, 0, len(found))
 	for svc := range found {
 		result = append(result, svc)
 	}
+	sort.Strings(result)
 	return result
 }
 
@@ -159,5 +159,5 @@ func extractServiceType(name string) string {
 	if len(parts) < 2 || !strings.HasPrefix(parts[1], "_") {
 		return ""
 	}
-	return fmt.Sprintf("%s.%s", parts[0], parts[1])
+	return parts[0] + "." + parts[1]
 }

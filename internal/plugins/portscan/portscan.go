@@ -51,7 +51,8 @@ func (d *Detector) Metadata() plugin.Meta {
 
 // dialFunc is a function variable for testability.
 var dialFunc = func(ctx context.Context, addr string, timeout time.Duration) error {
-	conn, err := net.DialTimeout("tcp", addr, timeout)
+	dialer := net.Dialer{Timeout: timeout}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}

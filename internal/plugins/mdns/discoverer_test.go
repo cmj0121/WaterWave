@@ -107,6 +107,93 @@ func TestParseHostnamesFromPTRResponse(t *testing.T) {
 	}
 }
 
+func TestParseHostnamesWithAdditional(t *testing.T) {
+	// Build a response with a PTR answer and an A record in additionals.
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("_http._tcp.local."),
+					Type:  dnsmessage.TypePTR,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.PTRResource{
+					PTR: mustName("webserver.local."),
+				},
+			},
+		},
+		Additionals: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("nas.local."),
+					Type:  dnsmessage.TypeA,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.AResource{A: [4]byte{192, 168, 1, 50}},
+			},
+		},
+	}
+	data, err := msg.Pack()
+	if err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+
+	hostnames := parseHostnames(data)
+
+	want := map[string]bool{"webserver.local": true, "nas.local": true}
+	for _, h := range hostnames {
+		delete(want, h)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing hostnames: %v (got %v)", want, hostnames)
+	}
+}
+
+func TestParseHostnamesDeduplicates(t *testing.T) {
+	// Same hostname in both answer and additional.
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("_ssh._tcp.local."),
+					Type:  dnsmessage.TypePTR,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.PTRResource{
+					PTR: mustName("myhost.local."),
+				},
+			},
+		},
+		Additionals: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("myhost.local."),
+					Type:  dnsmessage.TypeA,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.AResource{A: [4]byte{192, 168, 1, 10}},
+			},
+		},
+	}
+	data, err := msg.Pack()
+	if err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+
+	hostnames := parseHostnames(data)
+	count := 0
+	for _, h := range hostnames {
+		if h == "myhost.local" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected myhost.local once, got %d times in %v", count, hostnames)
+	}
+}
+
 func mustName(s string) dnsmessage.Name {
 	n, err := dnsmessage.NewName(s)
 	if err != nil {
