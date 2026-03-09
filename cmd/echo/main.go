@@ -17,6 +17,7 @@ import (
 	"github.com/xrspace/echo/internal/engine"
 	"github.com/xrspace/echo/internal/plugin"
 	"github.com/xrspace/echo/internal/plugins/arp"
+	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/dns"
 	"github.com/xrspace/echo/internal/plugins/icmp"
 	"github.com/xrspace/echo/internal/plugins/mdns"
@@ -120,6 +121,11 @@ func main() {
 		}
 		if enabled("portscan") {
 			reg.RegisterDetector(&portscan.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("http-title") {
+			reg.RegisterDetector(&httptitle.Detector{
 				Timeout: flags.Timeout,
 			})
 		}
