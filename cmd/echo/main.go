@@ -25,6 +25,7 @@ import (
 	"github.com/xrspace/echo/internal/plugins/osdetect"
 	"github.com/xrspace/echo/internal/plugins/oui"
 	"github.com/xrspace/echo/internal/plugins/portscan"
+	"github.com/xrspace/echo/internal/plugins/vendorhint"
 	"github.com/xrspace/echo/internal/tui"
 )
 
@@ -87,11 +88,19 @@ func main() {
 	disabled := parseCSV(flags.Disable)
 	only := parseCSV(flags.Only)
 
+	// Plugins that are off by default; use --only to enable them.
+	defaultDisabled := map[string]bool{
+		"http-title": true,
+	}
+
 	enabled := func(name string) bool {
 		if len(only) > 0 {
 			return only[name]
 		}
-		return !disabled[name]
+		if disabled[name] {
+			return false
+		}
+		return !defaultDisabled[name]
 	}
 
 	// buildRegistry creates a fresh plugin registry with all plugins.
@@ -147,6 +156,9 @@ func main() {
 			reg.RegisterDetector(&httptitle.Detector{
 				Timeout: flags.Timeout,
 			})
+		}
+		if enabled("vendor-hint") {
+			reg.RegisterDetector(&vendorhint.Detector{})
 		}
 
 		return reg
