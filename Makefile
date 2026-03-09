@@ -10,10 +10,13 @@ clean: $(SUBDIR)	# clean-up environment
 	@find . -name '*.sw[po]' -delete
 
 test:				# run test
+	go test ./...
 
 run:				# run in the local environment
+	go run .
 
 build:				# build the binary/library
+	go build -o echo .
 
 upgrade:			# upgrade all the necessary packages
 	pre-commit autoupdate
