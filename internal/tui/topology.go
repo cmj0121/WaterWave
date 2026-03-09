@@ -45,10 +45,11 @@ func (m topologyModel) view(subnet string, scanning bool, errors []engine.ScanEr
 	b.WriteString(styleHeader.Render(title))
 	b.WriteString("\n\n")
 
+	// Gateway is always sorted to index 0 by sortDevices.
 	gateway := m.devices[0]
 	children := m.devices[1:]
 
-	// Render gateway box.
+	// Render gateway box (show "GW" prefix if identified).
 	gwBox := renderBox(gateway, m.cursor == 0)
 	gwLines := strings.Split(gwBox, "\n")
 	totalChildrenWidth := len(children) * (boxWidth + 2)
@@ -173,13 +174,24 @@ func renderBox(d device.Device, selected bool) string {
 
 	label := truncate(deviceLabel(d), boxWidth-2)
 	ip := shortIP(d)
-	vendor := truncate(d.Vendor, boxWidth-2)
+
+	// Show role or vendor in the third line.
+	thirdLine := truncate(d.Vendor, boxWidth-2)
+	if isGateway(d) {
+		thirdLine = "[GW]"
+	} else if isSelf(d) {
+		thirdLine = "[you]"
+	} else if os, ok := d.Extras["os"]; ok {
+		if s, ok := os.(string); ok && thirdLine == "" {
+			thirdLine = truncate(s, boxWidth-2)
+		}
+	}
 
 	return style.Render(fmt.Sprintf("%s\n│%-*s│\n│%-*s│\n│%-*s│\n%s",
 		boxTop,
 		boxWidth-2, label,
 		boxWidth-2, ip,
-		boxWidth-2, vendor,
+		boxWidth-2, thirdLine,
 		boxBot,
 	))
 }

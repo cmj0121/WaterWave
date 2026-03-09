@@ -68,6 +68,19 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 
 func sortDevices(devices []device.Device) {
 	sort.Slice(devices, func(i, j int) bool {
+		// Gateway always first.
+		gi := isGateway(devices[i])
+		gj := isGateway(devices[j])
+		if gi != gj {
+			return gi
+		}
+		// Self-device second.
+		si := isSelf(devices[i])
+		sj := isSelf(devices[j])
+		if si != sj {
+			return si
+		}
+		// Then by IP.
 		a := devices[i].IP.To4()
 		b := devices[j].IP.To4()
 		if a == nil || b == nil {
