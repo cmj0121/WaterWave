@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/alecthomas/kong"
 	tea "github.com/charmbracelet/bubbletea"
@@ -67,26 +68,43 @@ func main() {
 		cfg.SelfMAC = ifaceInfo.Interface.HardwareAddr
 	}
 
+	// Parse --disable and --only into lookup sets.
+	disabled := parseCSV(flags.Disable)
+	only := parseCSV(flags.Only)
+
+	enabled := func(name string) bool {
+		if len(only) > 0 {
+			return only[name]
+		}
+		return !disabled[name]
+	}
+
 	// buildRegistry creates a fresh plugin registry with all plugins.
 	buildRegistry := func() *plugin.Registry {
 		reg := plugin.NewRegistry()
 
 		// Discoverers.
-		if ifaceInfo != nil {
+		if ifaceInfo != nil && enabled("arp") {
 			reg.RegisterDiscoverer(&arp.Discoverer{
 				Timeout: flags.Timeout,
 				Iface:   &ifaceInfo.Interface,
 			})
 		}
-		reg.RegisterDiscoverer(&icmp.Discoverer{
-			Timeout: flags.Timeout,
-		})
+		if enabled("icmp") {
+			reg.RegisterDiscoverer(&icmp.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
 
 		// Detectors.
-		reg.RegisterDetector(&oui.Plugin{})
-		reg.RegisterDetector(&dns.Detector{
-			Timeout: flags.Timeout,
-		})
+		if enabled("oui") {
+			reg.RegisterDetector(&oui.Plugin{})
+		}
+		if enabled("dns") {
+			reg.RegisterDetector(&dns.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
 
 		return reg
 	}
@@ -153,4 +171,16 @@ func ifaceName(info *engine.InterfaceInfo) string {
 		return "unknown"
 	}
 	return info.Interface.Name
+}
+
+// parseCSV splits a comma-separated string into a set of trimmed, lowercased names.
+func parseCSV(s string) map[string]bool {
+	m := make(map[string]bool)
+	for _, part := range strings.Split(s, ",") {
+		name := strings.TrimSpace(strings.ToLower(part))
+		if name != "" {
+			m[name] = true
+		}
+	}
+	return m
 }
