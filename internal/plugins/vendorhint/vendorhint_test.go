@@ -153,3 +153,38 @@ func TestMdnsPriorityOverHttpTitle(t *testing.T) {
 		t.Errorf("vendor = %q, want Apple (mDNS should take priority)", dev.Vendor)
 	}
 }
+
+func TestHttpTitlePriorityOverOs(t *testing.T) {
+	d := &vendorhint.Detector{}
+	dev := &device.Device{
+		IP: net.IPv4(10, 0, 0, 1),
+		Extras: map[string]any{
+			"http.title": "Synology DiskStation",
+			"os":         "macOS",
+		},
+	}
+	if err := d.Detect(context.Background(), dev); err != nil {
+		t.Fatal(err)
+	}
+	if dev.Vendor != "Synology" {
+		t.Errorf("vendor = %q, want Synology (HTTP title should take priority over OS)", dev.Vendor)
+	}
+}
+
+func TestNonStringExtrasIgnored(t *testing.T) {
+	d := &vendorhint.Detector{}
+	dev := &device.Device{
+		IP: net.IPv4(10, 0, 0, 1),
+		Extras: map[string]any{
+			"mdns.services": 12345,
+			"http.title":    []byte("Synology"),
+			"os":            true,
+		},
+	}
+	if err := d.Detect(context.Background(), dev); err != nil {
+		t.Fatal(err)
+	}
+	if dev.Vendor != "" {
+		t.Errorf("vendor = %q, want empty when extras are non-string types", dev.Vendor)
+	}
+}

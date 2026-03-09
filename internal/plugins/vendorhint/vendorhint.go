@@ -21,44 +21,50 @@ func (d *Detector) Metadata() plugin.Meta {
 	}
 }
 
-// serviceHints maps mDNS service types to vendor names.
-var serviceHints = map[string]string{
-	"_airplay._tcp":    "Apple",
-	"_raop._tcp":       "Apple",
-	"_companion-link":  "Apple",
-	"_homekit._tcp":    "Apple",
-	"_googlecast._tcp": "Google",
-	"_googlezone._tcp": "Google",
-	"_spotify-connect": "Spotify",
-	"_hue._tcp":        "Philips",
-	"_sonos._tcp":      "Sonos",
-	"_amzn-wplay._tcp": "Amazon",
-	"_alexa._tcp":      "Amazon",
+type hint struct {
+	substr string
+	vendor string
 }
 
-// titleHints maps substrings found in HTTP titles to vendor names.
-var titleHints = map[string]string{
-	"synology":  "Synology",
-	"mikrotik":  "MikroTik",
-	"ubiquiti":  "Ubiquiti",
-	"unifi":     "Ubiquiti",
-	"tp-link":   "TP-Link",
-	"netgear":   "NETGEAR",
-	"asus":      "ASUS",
-	"linksys":   "Linksys",
-	"d-link":    "D-Link",
-	"hikvision": "Hikvision",
-	"qnap":      "QNAP",
-	"openwrt":   "OpenWrt",
-	"pfsense":   "Netgate",
-	"fortigate": "Fortinet",
+// serviceHints lists mDNS service types mapped to vendor names.
+// Ordered slice ensures deterministic matching when multiple patterns match.
+var serviceHints = []hint{
+	{"_airplay._tcp", "Apple"},
+	{"_raop._tcp", "Apple"},
+	{"_companion-link", "Apple"},
+	{"_homekit._tcp", "Apple"},
+	{"_googlecast._tcp", "Google"},
+	{"_googlezone._tcp", "Google"},
+	{"_spotify-connect", "Spotify"},
+	{"_hue._tcp", "Philips"},
+	{"_sonos._tcp", "Sonos"},
+	{"_amzn-wplay._tcp", "Amazon"},
+	{"_alexa._tcp", "Amazon"},
 }
 
-// osHints maps OS detection strings to vendor names.
-var osHints = map[string]string{
-	"macos":   "Apple",
-	"ios":     "Apple",
-	"windows": "Microsoft",
+// titleHints lists substrings found in HTTP titles mapped to vendor names.
+var titleHints = []hint{
+	{"synology", "Synology"},
+	{"mikrotik", "MikroTik"},
+	{"ubiquiti", "Ubiquiti"},
+	{"unifi", "Ubiquiti"},
+	{"tp-link", "TP-Link"},
+	{"netgear", "NETGEAR"},
+	{"asus", "ASUS"},
+	{"linksys", "Linksys"},
+	{"d-link", "D-Link"},
+	{"hikvision", "Hikvision"},
+	{"qnap", "QNAP"},
+	{"openwrt", "OpenWrt"},
+	{"pfsense", "Netgate"},
+	{"fortigate", "Fortinet"},
+}
+
+// osHints lists OS detection strings mapped to vendor names.
+var osHints = []hint{
+	{"macos", "Apple"},
+	{"ios", "Apple"},
+	{"windows", "Microsoft"},
 }
 
 func (d *Detector) Detect(_ context.Context, dev *device.Device) error {
@@ -67,43 +73,42 @@ func (d *Detector) Detect(_ context.Context, dev *device.Device) error {
 	}
 
 	// Try mDNS services.
-	if services, ok := dev.Extras["mdns.services"]; ok {
-		if s, ok := services.(string); ok {
-			lower := strings.ToLower(s)
-			for svc, vendor := range serviceHints {
-				if strings.Contains(lower, svc) {
-					dev.Vendor = vendor
-					return nil
-				}
-			}
-		}
+	if v := matchExtra(dev, "mdns.services", serviceHints); v != "" {
+		dev.Vendor = v
+		return nil
 	}
 
 	// Try HTTP title.
-	if title, ok := dev.Extras["http.title"]; ok {
-		if s, ok := title.(string); ok {
-			lower := strings.ToLower(s)
-			for substr, vendor := range titleHints {
-				if strings.Contains(lower, substr) {
-					dev.Vendor = vendor
-					return nil
-				}
-			}
-		}
+	if v := matchExtra(dev, "http.title", titleHints); v != "" {
+		dev.Vendor = v
+		return nil
 	}
 
 	// Try OS detection.
-	if osStr, ok := dev.Extras["os"]; ok {
-		if s, ok := osStr.(string); ok {
-			lower := strings.ToLower(s)
-			for substr, vendor := range osHints {
-				if strings.Contains(lower, substr) {
-					dev.Vendor = vendor
-					return nil
-				}
-			}
-		}
+	if v := matchExtra(dev, "os", osHints); v != "" {
+		dev.Vendor = v
+		return nil
 	}
 
 	return nil
+}
+
+// matchExtra extracts a string from dev.Extras[key] and returns the vendor
+// for the first matching hint, or "" if none match.
+func matchExtra(dev *device.Device, key string, hints []hint) string {
+	val, ok := dev.Extras[key]
+	if !ok {
+		return ""
+	}
+	s, ok := val.(string)
+	if !ok {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	for _, h := range hints {
+		if strings.Contains(lower, h.substr) {
+			return h.vendor
+		}
+	}
+	return ""
 }
