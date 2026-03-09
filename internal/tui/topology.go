@@ -30,20 +30,21 @@ var (
 	boxBot = "└" + strings.Repeat("─", boxWidth-2) + "┘"
 )
 
-func (m topologyModel) view(subnet string, scanning bool, errors []engine.ScanError) string {
+func (m topologyModel) view(subnet string, status string, pluginStatus string, errors []engine.ScanError) string {
 	if len(m.devices) == 0 {
 		return "No devices found."
 	}
 
 	var b strings.Builder
 
-	status := fmt.Sprintf("%d devices", len(m.devices))
-	if scanning {
-		status = fmt.Sprintf("Scanning... %d devices", len(m.devices))
-	}
 	title := fmt.Sprintf(" Echo ─ Topology ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
-	b.WriteString("\n\n")
+	b.WriteString("\n")
+	if pluginStatus != "" {
+		b.WriteString(pluginStatus)
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
 
 	// Gateway is always sorted to index 0 by sortDevices.
 	gateway := m.devices[0]

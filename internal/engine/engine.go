@@ -22,7 +22,24 @@ type Config struct {
 	SelfMAC   net.HardwareAddr // the local machine's MAC
 	GatewayIP net.IP           // detected default gateway IP
 	Logger    zerolog.Logger
-	Errors    chan<- ScanError // optional; receives plugin errors during scan
+	Errors    chan<- ScanError      // optional; receives plugin errors during scan
+	Events    chan<- PluginEvent    // optional; receives plugin lifecycle events
+}
+
+// PluginEvent represents a plugin changing state during scanning.
+type PluginEvent struct {
+	Plugin string // plugin name
+	Phase  string // "start" or "done"
+	Kind   string // "discoverer" or "detector"
+}
+
+func (e *Engine) sendEvent(ev PluginEvent) {
+	if e.config.Events != nil {
+		select {
+		case e.config.Events <- ev:
+		default:
+		}
+	}
 }
 
 // ScanError represents a non-fatal error from a plugin during scanning.
@@ -118,15 +135,17 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 	for _, disc := range e.registry.Discoverers() {
 		meta := disc.Metadata()
 		log.Info().Str("plugin", meta.Name).Msg("starting discoverer")
+		e.sendEvent(PluginEvent{Plugin: meta.Name, Phase: "start", Kind: "discoverer"})
 
 		wg.Add(1)
 		go func(d plugin.Discoverer) {
 			defer wg.Done()
+			name := d.Metadata().Name
+			defer func() { e.sendEvent(PluginEvent{Plugin: name, Phase: "done", Kind: "discoverer"}) }()
 			if err := d.Scan(ctx, e.config.Subnet, raw); err != nil {
 				if ctx.Err() != nil {
 					return // context cancelled, not a real error
 				}
-				name := d.Metadata().Name
 				log.Warn().Err(err).Str("plugin", name).Msg("discoverer failed")
 				e.sendError(friendlyError(name, err))
 			}
@@ -163,14 +182,7 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 		// already short-circuit via non-overwriting checks, so re-runs are cheap.
 		needDetectors := isNew || (len(merged.MAC) >= 3 && merged.Vendor == "")
 		if needDetectors {
-			for _, det := range detectors {
-				if err := det.Detect(ctx, &merged); err != nil {
-					log.Warn().Err(err).
-						Str("plugin", det.Metadata().Name).
-						Str("ip", merged.IP.String()).
-						Msg("detector failed")
-				}
-			}
+			e.runDetectors(ctx, detectors, &merged)
 		}
 
 		out <- merged
@@ -179,4 +191,72 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 
 	log.Info().Int("count", count).Msg("scan complete")
 	return nil
+}
+
+// runDetectors executes all detectors concurrently on a single device.
+// A mutex protects the device fields since multiple detectors may write.
+func (e *Engine) runDetectors(ctx context.Context, detectors []plugin.Detector, merged *device.Device) {
+	log := e.config.Logger
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+
+	for _, det := range detectors {
+		name := det.Metadata().Name
+		e.sendEvent(PluginEvent{Plugin: name, Phase: "start", Kind: "detector"})
+
+		wg.Add(1)
+		go func(d plugin.Detector, name string) {
+			defer wg.Done()
+			defer func() { e.sendEvent(PluginEvent{Plugin: name, Phase: "done", Kind: "detector"}) }()
+
+			mu.Lock()
+			devCopy := *merged
+			mu.Unlock()
+
+			if err := d.Detect(ctx, &devCopy); err != nil {
+				log.Warn().Err(err).
+					Str("plugin", name).
+					Str("ip", devCopy.IP.String()).
+					Msg("detector failed")
+				return
+			}
+
+			// Merge results back under lock.
+			mu.Lock()
+			mergeDetectorResult(merged, &devCopy)
+			mu.Unlock()
+		}(det, name)
+	}
+
+	wg.Wait()
+}
+
+// mergeDetectorResult copies non-empty fields from src into dst.
+func mergeDetectorResult(dst, src *device.Device) {
+	if dst.Vendor == "" && src.Vendor != "" {
+		dst.Vendor = src.Vendor
+	}
+
+	// Merge hostnames.
+	seen := make(map[string]bool, len(dst.Hostnames))
+	for _, h := range dst.Hostnames {
+		seen[h] = true
+	}
+	for _, h := range src.Hostnames {
+		if !seen[h] {
+			dst.Hostnames = append(dst.Hostnames, h)
+		}
+	}
+
+	// Merge extras without overwriting.
+	if src.Extras != nil {
+		if dst.Extras == nil {
+			dst.Extras = make(map[string]any)
+		}
+		for k, v := range src.Extras {
+			if _, exists := dst.Extras[k]; !exists {
+				dst.Extras[k] = v
+			}
+		}
+	}
 }

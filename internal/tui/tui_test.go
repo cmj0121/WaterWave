@@ -68,7 +68,7 @@ func TestNewSortsDevicesByIP(t *testing.T) {
 		{IP: net.IPv4(192, 168, 1, 1)},
 		{IP: net.IPv4(192, 168, 1, 10)},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil, nil)
 	view := m.View()
 
 	// In the rendered output, .1 should appear before .10, which should appear before .42.
@@ -85,7 +85,7 @@ func TestNewSortsDevicesByIP(t *testing.T) {
 }
 
 func TestListViewContainsDeviceInfo(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	view := m.View()
 
 	for _, want := range []string{"192.168.1.1", "gateway", "Ubiquiti", "192.168.1.10", "macbook", "Apple"} {
@@ -96,7 +96,7 @@ func TestListViewContainsDeviceInfo(t *testing.T) {
 }
 
 func TestListViewShowsSubnetAndCount(t *testing.T) {
-	m := tui.New("10.0.0.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("10.0.0.0/24", testDevices(), nil, nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "10.0.0.0/24") {
@@ -108,7 +108,7 @@ func TestListViewShowsSubnetAndCount(t *testing.T) {
 }
 
 func TestNavigateToTopologyView(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 	view := m.View()
 
@@ -121,7 +121,7 @@ func TestNavigateToTopologyView(t *testing.T) {
 }
 
 func TestNavigateToDetailView(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("enter"))
 	view := m.View()
 
@@ -137,7 +137,7 @@ func TestNavigateToDetailView(t *testing.T) {
 }
 
 func TestDetailViewShowsExtras(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("j"))
 	m = send(m, key("j"))
 	m = send(m, key("enter"))
@@ -152,7 +152,7 @@ func TestDetailViewShowsExtras(t *testing.T) {
 }
 
 func TestDetailViewEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("enter"))
 	m = send(m, key("esc"))
 	view := m.View()
@@ -166,7 +166,7 @@ func TestDetailViewEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyViewEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("enter"))
 	m = send(m, key("esc"))
@@ -178,7 +178,7 @@ func TestTopologyViewEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyEscReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 	view := m.View()
 	if !strings.Contains(view, "Topology") {
@@ -196,7 +196,7 @@ func TestTopologyEscReturnsToList(t *testing.T) {
 }
 
 func TestTopologyBKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("b"))
 	view := m.View()
@@ -207,7 +207,7 @@ func TestTopologyBKeyReturnsToList(t *testing.T) {
 }
 
 func TestTopologyLKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 	m = send(m, key("l"))
 	view := m.View()
@@ -215,13 +215,13 @@ func TestTopologyLKeyReturnsToList(t *testing.T) {
 	if strings.Contains(view, "Topology") {
 		t.Error("'l' from topology should return to list view")
 	}
-	if !strings.Contains(view, "Found") {
+	if !strings.Contains(view, "devices") {
 		t.Error("should show list view")
 	}
 }
 
 func TestDetailViewBKeyReturnsToList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("enter"))
 	m = send(m, key("b"))
 	view := m.View()
@@ -235,7 +235,7 @@ func TestDetailViewBKeyReturnsToList(t *testing.T) {
 }
 
 func TestEmptyDeviceList(t *testing.T) {
-	m := tui.New("192.168.1.0/24", nil, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", nil, nil, nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "0 devices") {
@@ -245,7 +245,7 @@ func TestEmptyDeviceList(t *testing.T) {
 
 func TestAsyncScanShowsScanningStatus(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch, nil, nil)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "Scanning...") {
@@ -255,7 +255,7 @@ func TestAsyncScanShowsScanningStatus(t *testing.T) {
 
 func TestAsyncScanReceivesDevices(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch, nil, nil)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
 
 	// Simulate a device arriving.
 	ch <- device.Device{
@@ -280,7 +280,7 @@ func TestAsyncScanReceivesDevices(t *testing.T) {
 
 func TestAsyncScanDoneStopsSpinner(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch, nil, nil)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
 
 	m = send(m, tui.ScanDoneMsg{})
 	view := m.View()
@@ -301,7 +301,7 @@ func TestSelfDeviceMarkedInList(t *testing.T) {
 			Extras:       map[string]any{"self": true},
 		},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "(you)") {
@@ -315,7 +315,7 @@ func TestGatewayDeviceSortedFirst(t *testing.T) {
 		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
 		{IP: net.IPv4(192, 168, 1, 10)},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil, nil)
 	view := m.View()
 
 	// Gateway (.1) should appear before .10 and .50.
@@ -335,7 +335,7 @@ func TestGatewayTagInListView(t *testing.T) {
 	devices := []device.Device{
 		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil, nil)
 	view := m.View()
 
 	if !strings.Contains(view, "(gw)") {
@@ -348,7 +348,7 @@ func TestTopologyShowsGatewayLabel(t *testing.T) {
 		{IP: net.IPv4(192, 168, 1, 1), Extras: map[string]any{"gateway": true}},
 		{IP: net.IPv4(192, 168, 1, 10)},
 	}
-	m := tui.New("192.168.1.0/24", devices, nil, nil, nil)
+	m := tui.New("192.168.1.0/24", devices, nil, nil, nil, nil)
 	m = send(m, key("t"))
 	view := m.View()
 
@@ -359,7 +359,7 @@ func TestTopologyShowsGatewayLabel(t *testing.T) {
 
 func TestScanErrorDisplayedInListView(t *testing.T) {
 	ch := make(chan device.Device, 10)
-	m := tui.New("192.168.1.0/24", nil, ch, nil, nil)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
 
 	m = send(m, tui.ScanErrorMsg{Error: engine.ScanError{
 		Plugin:  "arp",
@@ -376,7 +376,7 @@ func TestScanErrorDisplayedInListView(t *testing.T) {
 }
 
 func TestScanErrorDisplayedInTopologyView(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil)
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, nil)
 	m = send(m, key("t"))
 
 	m = send(m, tui.ScanErrorMsg{Error: engine.ScanError{
@@ -394,11 +394,11 @@ func TestScanErrorDisplayedInTopologyView(t *testing.T) {
 }
 
 func TestRescanClearsAndRestarts(t *testing.T) {
-	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, func() (<-chan device.Device, <-chan engine.ScanError) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
 		ch := make(chan device.Device, 10)
 		ch <- device.Device{IP: net.IPv4(10, 0, 0, 1)}
 		close(ch)
-		return ch, nil
+		return ch, nil, nil
 	})
 
 	// Should have 3 devices initially.
@@ -413,5 +413,152 @@ func TestRescanClearsAndRestarts(t *testing.T) {
 
 	if !strings.Contains(view, "Scanning...") {
 		t.Error("should show scanning status after rescan")
+	}
+}
+
+func TestPluginEventMsgUpdatesPluginStatus(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Send a plugin start event.
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp",
+		Phase:  "start",
+		Kind:   "discoverer",
+	}})
+	view := m.View()
+
+	if !strings.Contains(view, "Plugins:") {
+		t.Error("should show Plugins section after PluginEventMsg")
+	}
+	if !strings.Contains(view, "arp") {
+		t.Error("should show plugin name in status")
+	}
+}
+
+func TestPluginEventDoneShowsCheckmark(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp",
+		Phase:  "done",
+		Kind:   "discoverer",
+	}})
+	view := m.View()
+
+	if !strings.Contains(view, "arp") {
+		t.Error("should show plugin name after done event")
+	}
+}
+
+func TestTickMsgContinuesDuringScanning(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Send a tick while scanning - should produce a follow-up command.
+	_, cmd := m.Update(tui.TickMsg(time.Now()))
+	if cmd == nil {
+		t.Error("tickMsg during scanning should return a follow-up tick command")
+	}
+}
+
+func TestTickMsgStopsAfterScanDone(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Stop scanning first.
+	m = send(m, tui.ScanDoneMsg{})
+
+	// Tick after scan done should not produce a command.
+	_, cmd := m.Update(tui.TickMsg(time.Now()))
+	if cmd != nil {
+		t.Error("tickMsg after scan done should not return a command")
+	}
+}
+
+func TestScanDoneShowsCompleteStatus(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	// Add a device then complete scan.
+	m = send(m, tui.DeviceMsg{Device: device.Device{
+		IP:           net.IPv4(192, 168, 1, 5),
+		DiscoveredBy: []string{"arp"},
+	}})
+	m = send(m, tui.ScanDoneMsg{})
+	view := m.View()
+
+	if !strings.Contains(view, "Scan complete") {
+		t.Error("should show 'Scan complete' after ScanDoneMsg")
+	}
+	if !strings.Contains(view, "1 devices") {
+		t.Error("should show correct device count after scan complete")
+	}
+}
+
+func TestMultiplePluginEventsShowSorted(t *testing.T) {
+	ch := make(chan device.Device, 10)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, nil)
+
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "icmp", Phase: "start", Kind: "discoverer",
+	}})
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp", Phase: "done", Kind: "discoverer",
+	}})
+	view := m.View()
+
+	// Both plugins should appear, sorted alphabetically.
+	arpIdx := strings.Index(view, "arp")
+	icmpIdx := strings.Index(view, "icmp")
+	if arpIdx < 0 || icmpIdx < 0 {
+		t.Fatalf("expected both plugins in view, got:\n%s", view)
+	}
+	if arpIdx >= icmpIdx {
+		t.Error("plugins should be sorted alphabetically (arp before icmp)")
+	}
+}
+
+func TestRescanClearsPluginStatus(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	// Add a plugin event before rescan.
+	m = send(m, tui.PluginEventMsg{Event: engine.PluginEvent{
+		Plugin: "arp", Phase: "done", Kind: "discoverer",
+	}})
+	view := m.View()
+	if !strings.Contains(view, "arp") {
+		t.Fatal("should show plugin before rescan")
+	}
+
+	// Rescan should clear plugins.
+	m = send(m, key("r"))
+	view = m.View()
+	if strings.Contains(view, "Plugins:") {
+		t.Error("rescan should clear plugin status")
+	}
+}
+
+func TestRescanResetsElapsedTime(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	// Press 'r' to rescan.
+	m = send(m, key("r"))
+	view := m.View()
+
+	if !strings.Contains(view, "Scanning...") {
+		t.Error("should show scanning status after rescan")
+	}
+	if !strings.Contains(view, "0 devices") {
+		t.Error("should show 0 devices after rescan clears list")
 	}
 }

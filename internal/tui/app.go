@@ -2,8 +2,12 @@ package tui
 
 import (
 	"bytes"
+	"fmt"
 	"sort"
+	"strings"
+	"time"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/xrspace/echo/internal/device"
 	"github.com/xrspace/echo/internal/engine"
@@ -26,8 +30,14 @@ type ScanDoneMsg struct{}
 // ScanErrorMsg is sent when a plugin reports a non-fatal error.
 type ScanErrorMsg struct{ Error engine.ScanError }
 
-// ScanFunc starts a new scan and returns a device channel and an error channel.
-type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError)
+// PluginEventMsg is sent when a plugin changes state (start/done).
+type PluginEventMsg struct{ Event engine.PluginEvent }
+
+// TickMsg is sent every 100ms to update the elapsed timer.
+type TickMsg time.Time
+
+// ScanFunc starts a new scan and returns a device channel, error channel, and plugin event channel.
+type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent)
 
 // Model is the top-level Bubble Tea model.
 type Model struct {
@@ -42,27 +52,42 @@ type Model struct {
 	scanning bool
 	deviceCh <-chan device.Device       // nil when not scanning async
 	errorCh  <-chan engine.ScanError    // nil when not scanning async
+	eventCh  <-chan engine.PluginEvent  // nil when not scanning async
 	scanFn   ScanFunc                   // nil if rescan not supported
 	errors   []engine.ScanError         // accumulated scan errors
+	spinner  spinner.Model
+	scanStart    time.Time              // when current scan started
+	scanElapsed  time.Duration         // final elapsed time after scan completes
+	plugins      map[string]string     // plugin name → phase ("start"/"done")
 }
 
 // New creates a new TUI model. If deviceCh is non-nil, devices stream in
 // asynchronously and a spinner is shown. If nil, devices is used directly.
 // scanFn is called when the user presses 'r' to rescan.
-func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, scanFn ScanFunc) Model {
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, eventCh <-chan engine.PluginEvent, scanFn ScanFunc) Model {
 	scanning := deviceCh != nil
 	if !scanning {
 		sortDevices(devices)
 	}
+	s := spinner.New()
+	s.Spinner = spinner.Dot
+	var scanStart time.Time
+	if scanning {
+		scanStart = time.Now()
+	}
 	return Model{
-		mode:     viewList,
-		subnet:   subnet,
-		list:     newListModel(devices),
-		topology: newTopologyModel(devices),
-		scanning: scanning,
-		deviceCh: deviceCh,
-		errorCh:  errorCh,
-		scanFn:   scanFn,
+		mode:      viewList,
+		subnet:    subnet,
+		list:      newListModel(devices),
+		topology:  newTopologyModel(devices),
+		scanning:  scanning,
+		deviceCh:  deviceCh,
+		errorCh:   errorCh,
+		eventCh:   eventCh,
+		scanFn:    scanFn,
+		spinner:   s,
+		scanStart: scanStart,
+		plugins:   make(map[string]string),
 	}
 }
 
@@ -133,10 +158,37 @@ func waitForError(ch <-chan engine.ScanError) tea.Cmd {
 	}
 }
 
+// waitForEvent returns a command that reads the next plugin event from the channel.
+func waitForEvent(ch <-chan engine.PluginEvent) tea.Cmd {
+	if ch == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ev, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return PluginEventMsg{Event: ev}
+	}
+}
+
+// tickCmd sends a tick every 100ms for the elapsed timer.
+func tickCmd() tea.Cmd {
+	return tea.Tick(100*time.Millisecond, func(t time.Time) tea.Msg {
+		return TickMsg(t)
+	})
+}
+
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
 	if m.deviceCh != nil {
-		return tea.Batch(waitForDevice(m.deviceCh), waitForError(m.errorCh))
+		return tea.Batch(
+			m.spinner.Tick,
+			tickCmd(),
+			waitForDevice(m.deviceCh),
+			waitForError(m.errorCh),
+			waitForEvent(m.eventCh),
+		)
 	}
 	return nil
 }
@@ -151,9 +203,18 @@ func (m *Model) startRescan() tea.Cmd {
 	m.topology.devices = nil
 	m.topology.cursor = 0
 	m.errors = nil
+	m.plugins = make(map[string]string)
 	m.scanning = true
-	m.deviceCh, m.errorCh = m.scanFn()
-	return tea.Batch(waitForDevice(m.deviceCh), waitForError(m.errorCh))
+	m.scanStart = time.Now()
+	m.scanElapsed = 0
+	m.deviceCh, m.errorCh, m.eventCh = m.scanFn()
+	return tea.Batch(
+		m.spinner.Tick,
+		tickCmd(),
+		waitForDevice(m.deviceCh),
+		waitForError(m.errorCh),
+		waitForEvent(m.eventCh),
+	)
 }
 
 // Update implements tea.Model.
@@ -165,6 +226,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.list.width = msg.Width
 		m.list.height = msg.Height
 		m.topology.width = msg.Width
+		return m, nil
+
+	case spinner.TickMsg:
+		if m.scanning {
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			return m, cmd
+		}
+		return m, nil
+
+	case TickMsg:
+		if m.scanning {
+			return m, tickCmd()
+		}
 		return m, nil
 
 	case DeviceMsg:
@@ -183,10 +258,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.errors = append(m.errors, msg.Error)
 		return m, waitForError(m.errorCh)
 
+	case PluginEventMsg:
+		m.plugins[msg.Event.Plugin] = msg.Event.Phase
+		return m, waitForEvent(m.eventCh)
+
 	case ScanDoneMsg:
 		m.scanning = false
+		m.scanElapsed = time.Since(m.scanStart).Truncate(100 * time.Millisecond)
 		m.deviceCh = nil
 		m.errorCh = nil
+		m.eventCh = nil
 		return m, nil
 
 	case tea.KeyMsg:
@@ -285,13 +366,48 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// fmtElapsed formats a duration as "x.ys" (e.g. "3.2s").
+func fmtElapsed(d time.Duration) string {
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+// scanStatus returns the formatted scanning status line.
+func (m Model) scanStatus() string {
+	n := len(m.list.devices)
+	if m.scanning {
+		elapsed := time.Since(m.scanStart)
+		return fmt.Sprintf("%s Scanning... %d devices (%s)", m.spinner.View(), n, fmtElapsed(elapsed))
+	}
+	if !m.scanStart.IsZero() {
+		return fmt.Sprintf("Scan complete — %d devices (%s)", n, fmtElapsed(m.scanElapsed))
+	}
+	return fmt.Sprintf("Found %d devices", n)
+}
+
+// pluginStatus returns the formatted plugin progress bar.
+func (m Model) pluginStatus() string {
+	if len(m.plugins) == 0 {
+		return ""
+	}
+	var parts []string
+	for name, phase := range m.plugins {
+		icon := "⠋"
+		if phase == "done" {
+			icon = "✓"
+		}
+		parts = append(parts, fmt.Sprintf("%s %s", name, icon))
+	}
+	sort.Strings(parts)
+	return styleDim.Render("  Plugins: " + strings.Join(parts, "  "))
+}
+
 // View implements tea.Model.
 func (m Model) View() string {
 	switch m.mode {
 	case viewList:
-		return m.list.view(m.subnet, m.scanning, m.errors)
+		return m.list.view(m.subnet, m.scanStatus(), m.pluginStatus(), m.errors)
 	case viewTopology:
-		return m.topology.view(m.subnet, m.scanning, m.errors)
+		return m.topology.view(m.subnet, m.scanStatus(), m.pluginStatus(), m.errors)
 	case viewDetail:
 		return m.detail.view()
 	}
