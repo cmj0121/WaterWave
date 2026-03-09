@@ -165,16 +165,39 @@ func main() {
 	}
 
 	if flags.Plugins {
+		// Temporarily enable all plugins for listing.
+		origOnly := only
+		only = nil
+		origDisabled := disabled
+		disabled = nil
+		origDefault := defaultDisabled
+		defaultDisabled = nil
 		reg := buildRegistry()
+		only = origOnly
+		disabled = origDisabled
+		defaultDisabled = origDefault
+
 		fmt.Println("Discoverers:")
 		for _, d := range reg.Discoverers() {
 			m := d.Metadata()
-			fmt.Printf("  %-10s  priority=%-3d  provides=%v\n", m.Name, m.Priority, m.Provides)
+			tag := ""
+			if !enabled(m.Name) {
+				tag = "  (disabled)"
+			}
+			fmt.Printf("  %-14s  priority=%-3d  provides=%v%s\n", m.Name, m.Priority, m.Provides, tag)
 		}
 		fmt.Println("Detectors:")
 		for _, d := range reg.Detectors() {
 			m := d.Metadata()
-			fmt.Printf("  %-10s  priority=%-3d  provides=%v\n", m.Name, m.Priority, m.Provides)
+			tag := ""
+			if !enabled(m.Name) {
+				if defaultDisabled[m.Name] {
+					tag = "  (off by default)"
+				} else {
+					tag = "  (disabled)"
+				}
+			}
+			fmt.Printf("  %-14s  priority=%-3d  provides=%v%s\n", m.Name, m.Priority, m.Provides, tag)
 		}
 		return
 	}
