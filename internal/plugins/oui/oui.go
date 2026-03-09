@@ -3,7 +3,6 @@ package oui
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/xrspace/echo/internal/device"
 	"github.com/xrspace/echo/internal/plugin"
@@ -35,11 +34,20 @@ func (p *Plugin) Detect(_ context.Context, d *device.Device) error {
 		return nil
 	}
 
-	prefix := strings.ToUpper(fmt.Sprintf("%02X:%02X:%02X", d.MAC[0], d.MAC[1], d.MAC[2]))
+	d.Vendor = Lookup(d.MAC)
+	return nil
+}
 
-	if vendor, ok := ouiTable[prefix]; ok {
-		d.Vendor = vendor
+// Lookup returns the vendor for a MAC address using 24-bit (MA-L) prefix matching.
+func Lookup(mac []byte) string {
+	if len(mac) < 3 {
+		return ""
 	}
 
-	return nil
+	prefix := fmt.Sprintf("%02X:%02X:%02X", mac[0], mac[1], mac[2])
+	if vendor, ok := ouiTable[prefix]; ok {
+		return vendor
+	}
+
+	return ""
 }

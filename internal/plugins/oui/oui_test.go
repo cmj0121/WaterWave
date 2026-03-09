@@ -123,6 +123,36 @@ func TestShortMAC(t *testing.T) {
 	}
 }
 
+func TestLookupFunction(t *testing.T) {
+	mac := net.HardwareAddr{0x3C, 0xE0, 0x72, 0xAA, 0xBB, 0xCC}
+	vendor := Lookup(mac)
+	if !strings.Contains(vendor, "Apple") {
+		t.Errorf("Lookup: expected Apple, got %q", vendor)
+	}
+}
+
+func TestLookupUnknown(t *testing.T) {
+	mac := net.HardwareAddr{0xFF, 0xFF, 0xFF, 0x01, 0x02, 0x03}
+	vendor := Lookup(mac)
+	if vendor != "" {
+		t.Errorf("Lookup: expected empty, got %q", vendor)
+	}
+}
+
+func TestLookupShortMAC(t *testing.T) {
+	vendor := Lookup([]byte{0x3C, 0xE0})
+	if vendor != "" {
+		t.Errorf("Lookup with 2-byte MAC: expected empty, got %q", vendor)
+	}
+}
+
+func TestLookupNilMAC(t *testing.T) {
+	vendor := Lookup(nil)
+	if vendor != "" {
+		t.Errorf("Lookup with nil MAC: expected empty, got %q", vendor)
+	}
+}
+
 func TestDoesNotOverwriteExistingVendor(t *testing.T) {
 	p := &Plugin{}
 	d := &device.Device{
