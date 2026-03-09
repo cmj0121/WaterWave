@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/echo/internal/engine"
 )
 
 type listModel struct {
@@ -28,7 +29,7 @@ func isSelf(d device.Device) bool {
 	return ok && v == true
 }
 
-func (m listModel) view(subnet string, scanning bool) string {
+func (m listModel) view(subnet string, scanning bool, errors []engine.ScanError) string {
 	var b strings.Builder
 
 	status := fmt.Sprintf("Found %d devices", len(m.devices))
@@ -71,6 +72,11 @@ func (m listModel) view(subnet string, scanning bool) string {
 			b.WriteString("  " + line)
 		}
 		b.WriteString("\n")
+	}
+
+	if errStr := renderErrors(errors); errStr != "" {
+		b.WriteString("\n")
+		b.WriteString(errStr)
 	}
 
 	b.WriteString("\n")
