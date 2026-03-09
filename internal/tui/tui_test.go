@@ -1,0 +1,186 @@
+package tui_test
+
+import (
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/echo/internal/tui"
+)
+
+// send simulates a key press and returns the updated model.
+func send(m tui.Model, msg tea.Msg) tui.Model {
+	updated, _ := m.Update(msg)
+	return updated.(tui.Model)
+}
+
+func key(s string) tea.Msg {
+	if s == "enter" {
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	}
+	if s == "esc" {
+		return tea.KeyMsg{Type: tea.KeyEscape}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func testDevices() []device.Device {
+	return []device.Device{
+		{
+			IP:           net.IPv4(192, 168, 1, 1),
+			MAC:          net.HardwareAddr{0xaa, 0xbb, 0xcc, 0x01, 0x01, 0x01},
+			Hostnames:    []string{"gateway"},
+			Vendor:       "Ubiquiti",
+			Latency:      1 * time.Millisecond,
+			FirstSeen:    time.Now(),
+			DiscoveredBy: []string{"arp"},
+		},
+		{
+			IP:           net.IPv4(192, 168, 1, 10),
+			MAC:          net.HardwareAddr{0xaa, 0xbb, 0xcc, 0x02, 0x02, 0x02},
+			Hostnames:    []string{"macbook"},
+			Vendor:       "Apple",
+			Latency:      2 * time.Millisecond,
+			FirstSeen:    time.Now(),
+			DiscoveredBy: []string{"arp"},
+		},
+		{
+			IP:           net.IPv4(192, 168, 1, 42),
+			MAC:          net.HardwareAddr{0xaa, 0xbb, 0xcc, 0x03, 0x03, 0x03},
+			Hostnames:    []string{"pi.local"},
+			Vendor:       "Raspberry Pi",
+			Latency:      5 * time.Millisecond,
+			FirstSeen:    time.Now(),
+			DiscoveredBy: []string{"arp"},
+			Extras:       map[string]any{"mdns.services": "_ssh._tcp"},
+		},
+	}
+}
+
+func TestNewSortsDevicesByIP(t *testing.T) {
+	// Pass devices in reverse order.
+	devices := []device.Device{
+		{IP: net.IPv4(192, 168, 1, 42)},
+		{IP: net.IPv4(192, 168, 1, 1)},
+		{IP: net.IPv4(192, 168, 1, 10)},
+	}
+	m := tui.New("192.168.1.0/24", devices)
+	view := m.View()
+
+	// In the rendered output, .1 should appear before .10, which should appear before .42.
+	idx1 := strings.Index(view, "192.168.1.1 ")
+	idx10 := strings.Index(view, "192.168.1.10")
+	idx42 := strings.Index(view, "192.168.1.42")
+
+	if idx1 < 0 || idx10 < 0 || idx42 < 0 {
+		t.Fatalf("expected all IPs in view, got:\n%s", view)
+	}
+	if idx1 >= idx10 || idx10 >= idx42 {
+		t.Errorf("IPs not sorted: .1 at %d, .10 at %d, .42 at %d", idx1, idx10, idx42)
+	}
+}
+
+func TestListViewContainsDeviceInfo(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	view := m.View()
+
+	for _, want := range []string{"192.168.1.1", "gateway", "Ubiquiti", "192.168.1.10", "macbook", "Apple"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("list view missing %q", want)
+		}
+	}
+}
+
+func TestListViewShowsSubnetAndCount(t *testing.T) {
+	m := tui.New("10.0.0.0/24", testDevices())
+	view := m.View()
+
+	if !strings.Contains(view, "10.0.0.0/24") {
+		t.Error("list view missing subnet")
+	}
+	if !strings.Contains(view, "3 devices") {
+		t.Error("list view missing device count")
+	}
+}
+
+func TestNavigateToTopologyView(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("t"))
+	view := m.View()
+
+	if !strings.Contains(view, "Topology") {
+		t.Error("expected topology view after pressing 't'")
+	}
+	if !strings.Contains(view, "gateway") {
+		t.Error("topology view missing gateway")
+	}
+}
+
+func TestNavigateToDetailView(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("enter"))
+	view := m.View()
+
+	if !strings.Contains(view, "Device Detail") {
+		t.Error("expected detail view after pressing Enter")
+	}
+	if !strings.Contains(view, "192.168.1.1") {
+		t.Error("detail view missing device IP")
+	}
+	if !strings.Contains(view, "Ubiquiti") {
+		t.Error("detail view missing vendor")
+	}
+}
+
+func TestDetailViewShowsExtras(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("j"))
+	m = send(m, key("j"))
+	m = send(m, key("enter"))
+	view := m.View()
+
+	if !strings.Contains(view, "Plugin Details") {
+		t.Error("detail view missing Plugin Details section")
+	}
+	if !strings.Contains(view, "mdns.services") {
+		t.Error("detail view missing extras key")
+	}
+}
+
+func TestDetailViewEscReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("enter"))
+	m = send(m, key("esc"))
+	view := m.View()
+
+	if strings.Contains(view, "Device Detail") {
+		t.Error("should have returned to list view after Esc")
+	}
+	if !strings.Contains(view, "192.168.1.0/24") {
+		t.Error("should show list view with subnet")
+	}
+}
+
+func TestTopologyViewEscReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("t"))
+	m = send(m, key("enter"))
+	m = send(m, key("esc"))
+	view := m.View()
+
+	if !strings.Contains(view, "Topology") {
+		t.Error("Esc from detail should return to topology (the previous view)")
+	}
+}
+
+func TestEmptyDeviceList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", nil)
+	view := m.View()
+
+	if !strings.Contains(view, "0 devices") {
+		t.Error("should show 0 devices for empty list")
+	}
+}
