@@ -33,6 +33,10 @@ var dialFunc = func(ctx context.Context, addr string, timeout time.Duration) (ne
 }
 
 // Detect connects to port 22, reads the SSH banner, and stores it in Extras.
+// Note: this detector does not contribute to dev.Hostnames. SSH banners rarely
+// contain the server's hostname — the optional comment field after the software
+// version is almost never populated with one. Reverse DNS lookups are handled
+// by the dedicated DNS detector instead.
 func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 	if dev.IP == nil {
 		return nil

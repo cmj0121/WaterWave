@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 
@@ -93,7 +94,49 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		dev.Extras["tls.issuer"] = cert.Issuer.CommonName
 		dev.Extras["tls.san"] = strings.Join(cert.DNSNames, ",")
 		dev.Extras["tls.expiry"] = cert.NotAfter.Format("2006-01-02")
+
+		// Contribute meaningful hostnames from the certificate.
+		candidates := make([]string, 0, 1+len(cert.DNSNames))
+		if cert.Subject.CommonName != "" {
+			candidates = append(candidates, cert.Subject.CommonName)
+		}
+		candidates = append(candidates, cert.DNSNames...)
+
+		existing := make(map[string]bool, len(dev.Hostnames))
+		for _, h := range dev.Hostnames {
+			existing[strings.ToLower(h)] = true
+		}
+		for _, name := range candidates {
+			if !isHostname(name) {
+				continue
+			}
+			lower := strings.ToLower(name)
+			if existing[lower] {
+				continue
+			}
+			existing[lower] = true
+			dev.Hostnames = append(dev.Hostnames, name)
+		}
+
 		return nil
 	}
 	return nil
+}
+
+// isHostname returns true if s looks like a real hostname (not an IP, not empty,
+// not a wildcard, and not "localhost").
+func isHostname(s string) bool {
+	if s == "" {
+		return false
+	}
+	if net.ParseIP(s) != nil {
+		return false
+	}
+	if strings.HasPrefix(s, "*") {
+		return false
+	}
+	if strings.EqualFold(s, "localhost") {
+		return false
+	}
+	return true
 }

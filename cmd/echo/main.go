@@ -27,10 +27,13 @@ import (
 	"github.com/xrspace/echo/internal/plugins/osdetect"
 	"github.com/xrspace/echo/internal/plugins/oui"
 	"github.com/xrspace/echo/internal/plugins/portscan"
+	"github.com/xrspace/echo/internal/plugins/snmp"
 	"github.com/xrspace/echo/internal/plugins/ssdp"
 	"github.com/xrspace/echo/internal/plugins/sshbanner"
 	"github.com/xrspace/echo/internal/plugins/tlscert"
 	"github.com/xrspace/echo/internal/plugins/vendorhint"
+	"github.com/xrspace/echo/internal/plugins/wsd"
+	"github.com/xrspace/echo/internal/plugins/llmnr"
 	"github.com/xrspace/echo/internal/tui"
 )
 
@@ -139,6 +142,11 @@ func main() {
 		if enabled("dhcp-lease") {
 			reg.RegisterDiscoverer(&dhcplease.Discoverer{})
 		}
+		if enabled("wsd") {
+			reg.RegisterDiscoverer(&wsd.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
 		if enabled("ndp") {
 			reg.RegisterDiscoverer(&ndp.Discoverer{
 				Timeout: flags.Timeout,
@@ -179,6 +187,16 @@ func main() {
 		}
 		if enabled("ssh-banner") {
 			reg.RegisterDetector(&sshbanner.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("llmnr") {
+			reg.RegisterDetector(&llmnr.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("snmp") {
+			reg.RegisterDetector(&snmp.Detector{
 				Timeout: flags.Timeout,
 			})
 		}
