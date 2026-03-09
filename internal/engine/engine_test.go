@@ -404,6 +404,45 @@ func TestEngineReportsPluginErrors(t *testing.T) {
 	}
 }
 
+func TestEngineMarksGatewayDevice(t *testing.T) {
+	gwIP := net.IPv4(192, 168, 1, 1)
+
+	reg := plugin.NewRegistry()
+	reg.RegisterDiscoverer(mockDiscoverer{
+		name: "mock",
+		devices: []device.Device{
+			{IP: gwIP},
+			{IP: net.IPv4(192, 168, 1, 2)},
+		},
+	})
+
+	e := engine.New(reg, engine.Config{
+		Subnet:    testSubnet(),
+		GatewayIP: gwIP,
+		Logger:    zerolog.Nop(),
+	})
+
+	out := make(chan device.Device, 16)
+	_ = e.Run(context.Background(), out)
+
+	var gwDevice device.Device
+	var otherDevice device.Device
+	for d := range out {
+		if d.IP.Equal(gwIP) {
+			gwDevice = d
+		} else {
+			otherDevice = d
+		}
+	}
+
+	if gwDevice.Extras == nil || gwDevice.Extras["gateway"] != true {
+		t.Error("gateway device should have extras[gateway]=true")
+	}
+	if otherDevice.Extras != nil && otherDevice.Extras["gateway"] == true {
+		t.Error("non-gateway device should not have gateway flag")
+	}
+}
+
 func TestEngineWithNoDiscoverers(t *testing.T) {
 	reg := plugin.NewRegistry()
 

@@ -17,11 +17,12 @@ import (
 
 // Config holds engine runtime parameters.
 type Config struct {
-	Subnet  net.IPNet
-	SelfIP  net.IP            // the local machine's IP (emitted as "self" device)
-	SelfMAC net.HardwareAddr  // the local machine's MAC
-	Logger  zerolog.Logger
-	Errors  chan<- ScanError // optional; receives plugin errors during scan
+	Subnet    net.IPNet
+	SelfIP    net.IP           // the local machine's IP (emitted as "self" device)
+	SelfMAC   net.HardwareAddr // the local machine's MAC
+	GatewayIP net.IP           // detected default gateway IP
+	Logger    zerolog.Logger
+	Errors    chan<- ScanError // optional; receives plugin errors during scan
 }
 
 // ScanError represents a non-fatal error from a plugin during scanning.
@@ -148,6 +149,14 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 
 		// MergeAndGet returns a safe copy and whether this IP is new.
 		merged, isNew := e.store.MergeAndGet(d)
+
+		// Mark gateway device.
+		if e.config.GatewayIP != nil && merged.IP.Equal(e.config.GatewayIP) {
+			if merged.Extras == nil {
+				merged.Extras = make(map[string]any)
+			}
+			merged.Extras["gateway"] = true
+		}
 
 		// Run detectors on first discovery, or when new enrichable data
 		// arrived (e.g., MAC from ARP after ICMP found IP first). Detectors
