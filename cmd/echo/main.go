@@ -17,14 +17,19 @@ import (
 	"github.com/xrspace/echo/internal/engine"
 	"github.com/xrspace/echo/internal/plugin"
 	"github.com/xrspace/echo/internal/plugins/arp"
+	"github.com/xrspace/echo/internal/plugins/dhcplease"
 	"github.com/xrspace/echo/internal/plugins/dns"
 	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/icmp"
 	"github.com/xrspace/echo/internal/plugins/mdns"
+	"github.com/xrspace/echo/internal/plugins/ndp"
 	"github.com/xrspace/echo/internal/plugins/netbios"
 	"github.com/xrspace/echo/internal/plugins/osdetect"
 	"github.com/xrspace/echo/internal/plugins/oui"
 	"github.com/xrspace/echo/internal/plugins/portscan"
+	"github.com/xrspace/echo/internal/plugins/ssdp"
+	"github.com/xrspace/echo/internal/plugins/sshbanner"
+	"github.com/xrspace/echo/internal/plugins/tlscert"
 	"github.com/xrspace/echo/internal/plugins/vendorhint"
 	"github.com/xrspace/echo/internal/tui"
 )
@@ -91,6 +96,8 @@ func main() {
 	// Plugins that are off by default; use --only to enable them.
 	defaultDisabled := map[string]bool{
 		"http-title": true,
+		"tls-cert":   true,
+		"ndp":        true,
 	}
 
 	enabled := func(name string) bool {
@@ -124,6 +131,21 @@ func main() {
 				Timeout: flags.Timeout,
 			})
 		}
+		if enabled("ssdp") {
+			reg.RegisterDiscoverer(&ssdp.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("dhcp-lease") {
+			reg.RegisterDiscoverer(&dhcplease.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("ndp") {
+			reg.RegisterDiscoverer(&ndp.Discoverer{
+				Timeout: flags.Timeout,
+			})
+		}
 
 		// Detectors.
 		if enabled("oui") {
@@ -154,6 +176,16 @@ func main() {
 		}
 		if enabled("http-title") {
 			reg.RegisterDetector(&httptitle.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("ssh-banner") {
+			reg.RegisterDetector(&sshbanner.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("tls-cert") {
+			reg.RegisterDetector(&tlscert.Detector{
 				Timeout: flags.Timeout,
 			})
 		}
