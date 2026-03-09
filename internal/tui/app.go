@@ -71,6 +71,10 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 	}
 	s := spinner.New()
 	s.Spinner = spinner.Dot
+	var scanStart time.Time
+	if scanning {
+		scanStart = time.Now()
+	}
 	return Model{
 		mode:      viewList,
 		subnet:    subnet,
@@ -82,7 +86,7 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 		eventCh:   eventCh,
 		scanFn:    scanFn,
 		spinner:   s,
-		scanStart: time.Now(),
+		scanStart: scanStart,
 		plugins:   make(map[string]string),
 	}
 }
