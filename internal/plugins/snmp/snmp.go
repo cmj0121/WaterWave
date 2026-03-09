@@ -175,11 +175,15 @@ func encodeInteger(v int) []byte {
 			buf = append([]byte{0x00}, buf...)
 		}
 	} else {
-		for tmp := v; tmp < -1; tmp >>= 8 {
-			buf = append([]byte{byte(tmp & 0xff)}, buf...)
-		}
-		if buf[0]&0x80 == 0 {
-			buf = append([]byte{0xff}, buf...)
+		if v == -1 {
+			buf = []byte{0xff}
+		} else {
+			for tmp := v; tmp < -1; tmp >>= 8 {
+				buf = append([]byte{byte(tmp & 0xff)}, buf...)
+			}
+			if buf[0]&0x80 == 0 {
+				buf = append([]byte{0xff}, buf...)
+			}
 		}
 	}
 
@@ -252,7 +256,9 @@ func buildGetRequest(community string, requestID int, oids ...[]int) []byte {
 	// Build varbind list.
 	var varbindData []byte
 	for _, oid := range oids {
-		vb := append(encodeOID(oid), encodeNull()...)
+		var vb []byte
+		vb = append(vb, encodeOID(oid)...)
+		vb = append(vb, encodeNull()...)
 		varbindData = append(varbindData, encodeSequence(vb)...)
 	}
 	varbindList := encodeSequence(varbindData)
@@ -290,7 +296,7 @@ func decodeLength(data []byte) (int, int) {
 		return int(data[0]), 1
 	}
 	numBytes := int(data[0] & 0x7f)
-	if numBytes == 0 || len(data) < 1+numBytes {
+	if numBytes == 0 || numBytes > 4 || len(data) < 1+numBytes {
 		return 0, 0
 	}
 	length := 0
@@ -337,6 +343,10 @@ func decodeOID(data []byte) []int {
 		for i < len(data) {
 			b := data[i]
 			i++
+			if v > (1<<24) { // overflow protection
+				v = 0
+				break
+			}
 			v = v<<7 | int(b&0x7f)
 			if b&0x80 == 0 {
 				break
