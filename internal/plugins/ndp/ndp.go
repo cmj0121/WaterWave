@@ -13,10 +13,19 @@ import (
 	"github.com/xrspace/echo/internal/plugin"
 )
 
-// Function variables for testability.
-var (
-	listenPacket = icmp.ListenPacket
-)
+// packetConn abstracts *icmp.PacketConn so Scan can be tested without raw sockets.
+type packetConn interface {
+	WriteTo(b []byte, dst net.Addr) (int, error)
+	ReadFrom(b []byte) (int, net.Addr, error)
+	Close() error
+	SetReadDeadline(t time.Time) error
+}
+
+// listenPacket opens an ICMPv6 packet connection. It is a variable so tests
+// can replace it with a mock.
+var listenPacket = func(network, address string) (packetConn, error) {
+	return icmp.ListenPacket(network, address)
+}
 
 // Discoverer implements IPv6 NDP (Neighbor Discovery Protocol) based device discovery.
 type Discoverer struct {
