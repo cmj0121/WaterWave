@@ -137,9 +137,7 @@ func main() {
 			})
 		}
 		if enabled("dhcp-lease") {
-			reg.RegisterDiscoverer(&dhcplease.Discoverer{
-				Timeout: flags.Timeout,
-			})
+			reg.RegisterDiscoverer(&dhcplease.Discoverer{})
 		}
 		if enabled("ndp") {
 			reg.RegisterDiscoverer(&ndp.Discoverer{

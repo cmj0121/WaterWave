@@ -3,7 +3,6 @@ package ndp
 import (
 	"context"
 	"net"
-	"sync"
 	"time"
 
 	"golang.org/x/net/icmp"
@@ -90,7 +89,6 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 	// Receive loop — read until deadline or context cancellation.
 	buf := make([]byte, 1500)
 	seen := make(map[string]bool)
-	mu := sync.Mutex{}
 
 	for {
 		if ctx.Err() != nil {
@@ -122,13 +120,10 @@ func (d *Discoverer) Scan(ctx context.Context, subnet net.IPNet, results chan<- 
 
 		ipStr := peerIP.String()
 
-		mu.Lock()
 		if seen[ipStr] {
-			mu.Unlock()
 			continue
 		}
 		seen[ipStr] = true
-		mu.Unlock()
 
 		// Determine the IP to emit. If the IPv6 address is an IPv4-mapped
 		// address (::ffff:x.x.x.x), extract the IPv4 portion.

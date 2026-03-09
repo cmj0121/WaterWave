@@ -1,4 +1,4 @@
-package tlscert_test
+package tlscert
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugins/tlscert"
 )
 
 // fakeCert builds a minimal *x509.Certificate for testing.
@@ -25,7 +24,7 @@ func fakeCert(cn, issuer string, sans []string, expiry time.Time) *x509.Certific
 }
 
 func TestMetadata(t *testing.T) {
-	d := &tlscert.Detector{}
+	d := &Detector{}
 	meta := d.Metadata()
 
 	if meta.Name != "tls-cert" {
@@ -46,15 +45,15 @@ func TestDetectWithCert(t *testing.T) {
 	expiry := time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC)
 	cert := fakeCert("mydevice.local", "My CA", []string{"mydevice.local"}, expiry)
 
-	original := tlscert.TLSDial
-	tlscert.TLSDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
 		return &tls.ConnectionState{
 			PeerCertificates: []*x509.Certificate{cert},
 		}, nil
 	}
-	defer func() { tlscert.TLSDial = original }()
+	defer func() { tlsDial = original }()
 
-	d := &tlscert.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -80,13 +79,13 @@ func TestDetectWithCert(t *testing.T) {
 }
 
 func TestDetectNoTLS(t *testing.T) {
-	original := tlscert.TLSDial
-	tlscert.TLSDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
 		return nil, fmt.Errorf("connection refused")
 	}
-	defer func() { tlscert.TLSDial = original }()
+	defer func() { tlsDial = original }()
 
-	d := &tlscert.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -99,7 +98,7 @@ func TestDetectNoTLS(t *testing.T) {
 }
 
 func TestDetectNilIP(t *testing.T) {
-	d := &tlscert.Detector{}
+	d := &Detector{}
 	dev := &device.Device{}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -111,15 +110,15 @@ func TestDetectDoesNotOverwrite(t *testing.T) {
 	expiry := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
 	cert := fakeCert("new.local", "New CA", []string{"new.local"}, expiry)
 
-	original := tlscert.TLSDial
-	tlscert.TLSDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
 		return &tls.ConnectionState{
 			PeerCertificates: []*x509.Certificate{cert},
 		}, nil
 	}
-	defer func() { tlscert.TLSDial = original }()
+	defer func() { tlsDial = original }()
 
-	d := &tlscert.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{
 		IP:     net.IPv4(192, 168, 1, 1),
 		Extras: map[string]any{"tls.cn": "existing.local"},
@@ -138,15 +137,15 @@ func TestDetectMultipleSANs(t *testing.T) {
 	expiry := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	cert := fakeCert("multi.local", "Test CA", []string{"multi.local", "alt1.local", "alt2.local"}, expiry)
 
-	original := tlscert.TLSDial
-	tlscert.TLSDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
 		return &tls.ConnectionState{
 			PeerCertificates: []*x509.Certificate{cert},
 		}, nil
 	}
-	defer func() { tlscert.TLSDial = original }()
+	defer func() { tlsDial = original }()
 
-	d := &tlscert.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -164,8 +163,8 @@ func TestDetectTriesMultiplePorts(t *testing.T) {
 	cert := fakeCert("fallback.local", "Test CA", []string{"fallback.local"}, expiry)
 
 	var calls []string
-	original := tlscert.TLSDial
-	tlscert.TLSDial = func(_ context.Context, addr string, _ time.Duration) (*tls.ConnectionState, error) {
+	original := tlsDial
+	tlsDial = func(_ context.Context, addr string, _ time.Duration) (*tls.ConnectionState, error) {
 		calls = append(calls, addr)
 		if addr == "192.168.1.1:8443" {
 			return &tls.ConnectionState{
@@ -174,9 +173,9 @@ func TestDetectTriesMultiplePorts(t *testing.T) {
 		}
 		return nil, fmt.Errorf("connection refused")
 	}
-	defer func() { tlscert.TLSDial = original }()
+	defer func() { tlsDial = original }()
 
-	d := &tlscert.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {

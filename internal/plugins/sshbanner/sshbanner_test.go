@@ -1,4 +1,4 @@
-package sshbanner_test
+package sshbanner
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugins/sshbanner"
 )
 
 // mockConn implements net.Conn for testing.
@@ -36,7 +35,7 @@ func (c *mockConn) SetReadDeadline(_ time.Time) error   { return nil }
 func (c *mockConn) SetWriteDeadline(_ time.Time) error  { return nil }
 
 func TestMetadata(t *testing.T) {
-	d := &sshbanner.Detector{}
+	d := &Detector{}
 	meta := d.Metadata()
 
 	if meta.Name != "ssh-banner" {
@@ -54,13 +53,13 @@ func TestMetadata(t *testing.T) {
 }
 
 func TestDetectWithBanner(t *testing.T) {
-	original := sshbanner.DialFunc
-	sshbanner.DialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
+	original := dialFunc
+	dialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
 		return &mockConn{data: []byte("SSH-2.0-OpenSSH_9.6\r\n")}, nil
 	}
-	defer func() { sshbanner.DialFunc = original }()
+	defer func() { dialFunc = original }()
 
-	d := &sshbanner.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -85,13 +84,13 @@ func TestDetectWithBanner(t *testing.T) {
 }
 
 func TestDetectNoSSH(t *testing.T) {
-	original := sshbanner.DialFunc
-	sshbanner.DialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
+	original := dialFunc
+	dialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
 		return nil, fmt.Errorf("connection refused")
 	}
-	defer func() { sshbanner.DialFunc = original }()
+	defer func() { dialFunc = original }()
 
-	d := &sshbanner.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -104,7 +103,7 @@ func TestDetectNoSSH(t *testing.T) {
 }
 
 func TestDetectNilIP(t *testing.T) {
-	d := &sshbanner.Detector{}
+	d := &Detector{}
 	dev := &device.Device{}
 
 	err := d.Detect(context.Background(), dev)
@@ -114,13 +113,13 @@ func TestDetectNilIP(t *testing.T) {
 }
 
 func TestDetectDoesNotOverwrite(t *testing.T) {
-	original := sshbanner.DialFunc
-	sshbanner.DialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
+	original := dialFunc
+	dialFunc = func(_ context.Context, _ string, _ time.Duration) (net.Conn, error) {
 		return &mockConn{data: []byte("SSH-2.0-OpenSSH_9.9\r\n")}, nil
 	}
-	defer func() { sshbanner.DialFunc = original }()
+	defer func() { dialFunc = original }()
 
-	d := &sshbanner.Detector{Timeout: time.Second}
+	d := &Detector{Timeout: time.Second}
 	dev := &device.Device{
 		IP:     net.IPv4(192, 168, 1, 1),
 		Extras: map[string]any{"ssh.banner": "SSH-2.0-OldVersion"},
@@ -147,9 +146,9 @@ func TestParseVersion(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		got := sshbanner.ParseVersion(tt.banner)
+		got := parseVersion(tt.banner)
 		if got != tt.want {
-			t.Errorf("ParseVersion(%q) = %q, want %q", tt.banner, got, tt.want)
+			t.Errorf("parseVersion(%q) = %q, want %q", tt.banner, got, tt.want)
 		}
 	}
 }

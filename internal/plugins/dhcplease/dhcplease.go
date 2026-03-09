@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/xrspace/echo/internal/device"
 	"github.com/xrspace/echo/internal/engine"
@@ -19,7 +18,6 @@ import (
 // Discoverer reads DHCP lease files to discover devices that may be offline
 // but have recent leases. Works on Linux (ISC dhcpd) and macOS (bootpd).
 type Discoverer struct {
-	Timeout   time.Duration
 	LeaseFile string // override; auto-detected if empty
 }
 
@@ -117,18 +115,14 @@ var (
 )
 
 func parseISCLeases(data string) []lease {
-	var leases []lease
-	seen := make(map[string]bool)
+	// Use a map to keep the last (newest) lease per IP.
+	byIP := make(map[string]lease)
+	var order []string
 
 	blocks := strings.Split(data, "lease ")
 	for _, block := range blocks {
 		if m := reISCLease.FindStringSubmatch("lease " + block); m != nil {
 			ip := m[1]
-			if seen[ip] {
-				continue
-			}
-			seen[ip] = true
-
 			l := lease{ip: ip}
 			if m := reISCMAC.FindStringSubmatch(block); m != nil {
 				l.mac = m[1]
@@ -136,8 +130,16 @@ func parseISCLeases(data string) []lease {
 			if m := reISCHostname.FindStringSubmatch(block); m != nil {
 				l.hostname = m[1]
 			}
-			leases = append(leases, l)
+			if _, exists := byIP[ip]; !exists {
+				order = append(order, ip)
+			}
+			byIP[ip] = l
 		}
+	}
+
+	leases := make([]lease, 0, len(order))
+	for _, ip := range order {
+		leases = append(leases, byIP[ip])
 	}
 	return leases
 }
@@ -150,8 +152,8 @@ func parseISCLeases(data string) []lease {
 //	  name=myhost
 //	}
 func parseMacOSLeases(data string) []lease {
-	var leases []lease
-	seen := make(map[string]bool)
+	byIP := make(map[string]lease)
+	var order []string
 
 	scanner := bufio.NewScanner(strings.NewReader(data))
 	var current lease
@@ -166,9 +168,11 @@ func parseMacOSLeases(data string) []lease {
 			continue
 		}
 		if line == "}" {
-			if inBlock && current.ip != "" && !seen[current.ip] {
-				seen[current.ip] = true
-				leases = append(leases, current)
+			if inBlock && current.ip != "" {
+				if _, exists := byIP[current.ip]; !exists {
+					order = append(order, current.ip)
+				}
+				byIP[current.ip] = current
 			}
 			inBlock = false
 			continue
@@ -192,5 +196,9 @@ func parseMacOSLeases(data string) []lease {
 		}
 	}
 
+	leases := make([]lease, 0, len(order))
+	for _, ip := range order {
+		leases = append(leases, byIP[ip])
+	}
 	return leases
 }

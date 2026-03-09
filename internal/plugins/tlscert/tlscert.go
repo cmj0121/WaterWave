@@ -26,8 +26,8 @@ func (d *Detector) Metadata() plugin.Meta {
 	}
 }
 
-// TLSDial is a function variable for testability.
-var TLSDial = func(ctx context.Context, addr string, timeout time.Duration) (*tls.ConnectionState, error) {
+// tlsDial is a function variable for testability.
+var tlsDial = func(ctx context.Context, addr string, timeout time.Duration) (*tls.ConnectionState, error) {
 	dialer := &tls.Dialer{
 		Config: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // scanning LAN devices with self-signed certs
 	}
@@ -79,7 +79,7 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		}
 
 		addr := fmt.Sprintf("%s:%d", ip, port)
-		state, err := TLSDial(ctx, addr, timeout)
+		state, err := tlsDial(ctx, addr, timeout)
 		if err != nil || len(state.PeerCertificates) == 0 {
 			continue
 		}

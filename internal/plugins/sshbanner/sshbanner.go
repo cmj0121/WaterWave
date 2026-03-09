@@ -26,8 +26,8 @@ func (d *Detector) Metadata() plugin.Meta {
 	}
 }
 
-// DialFunc is a function variable for testability (same pattern as portscan).
-var DialFunc = func(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error) {
+// dialFunc is a function variable for testability (same pattern as portscan).
+var dialFunc = func(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error) {
 	dialer := net.Dialer{Timeout: timeout}
 	return dialer.DialContext(ctx, "tcp", addr)
 }
@@ -51,7 +51,7 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 	}
 
 	addr := fmt.Sprintf("%s:22", dev.IP.String())
-	conn, err := DialFunc(ctx, addr, timeout)
+	conn, err := dialFunc(ctx, addr, timeout)
 	if err != nil {
 		return nil
 	}
@@ -83,16 +83,16 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 	}
 	dev.Extras["ssh.banner"] = banner
 
-	if ver := ParseVersion(banner); ver != "" {
+	if ver := parseVersion(banner); ver != "" {
 		dev.Extras["ssh.version"] = ver
 	}
 
 	return nil
 }
 
-// ParseVersion extracts a cleaned version string from an SSH banner.
+// parseVersion extracts a cleaned version string from an SSH banner.
 // For example, "SSH-2.0-OpenSSH_9.6" becomes "OpenSSH 9.6".
-func ParseVersion(banner string) string {
+func parseVersion(banner string) string {
 	// Banner format: SSH-<protoversion>-<softwareversion>[ SP comment]
 	// We want the software version part.
 	parts := strings.SplitN(banner, "-", 3)

@@ -111,8 +111,8 @@ lease 192.168.1.10 {
 	if len(leases) != 1 {
 		t.Fatalf("expected 1 deduplicated lease, got %d", len(leases))
 	}
-	if leases[0].hostname != "first" {
-		t.Errorf("should keep first occurrence, got hostname=%q", leases[0].hostname)
+	if leases[0].hostname != "second" {
+		t.Errorf("should keep newest (last) occurrence, got hostname=%q", leases[0].hostname)
 	}
 }
 
