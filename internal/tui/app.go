@@ -22,6 +22,9 @@ type DeviceMsg struct{ Device device.Device }
 // ScanDoneMsg is sent when the scan completes.
 type ScanDoneMsg struct{}
 
+// ScanFunc starts a new scan and returns a channel of discovered devices.
+type ScanFunc func() <-chan device.Device
+
 // Model is the top-level Bubble Tea model.
 type Model struct {
 	mode     viewMode
@@ -34,11 +37,13 @@ type Model struct {
 	height   int
 	scanning bool
 	deviceCh <-chan device.Device // nil when not scanning async
+	scanFn   ScanFunc            // nil if rescan not supported
 }
 
 // New creates a new TUI model. If deviceCh is non-nil, devices stream in
 // asynchronously and a spinner is shown. If nil, devices is used directly.
-func New(subnet string, devices []device.Device, deviceCh <-chan device.Device) Model {
+// scanFn is called when the user presses 'r' to rescan.
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, scanFn ScanFunc) Model {
 	scanning := deviceCh != nil
 	if !scanning {
 		sortDevices(devices)
@@ -50,6 +55,7 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device) 
 		topology: newTopologyModel(devices),
 		scanning: scanning,
 		deviceCh: deviceCh,
+		scanFn:   scanFn,
 	}
 }
 
@@ -101,6 +107,20 @@ func (m Model) Init() tea.Cmd {
 	return nil
 }
 
+// startRescan clears devices and starts a new scan.
+func (m *Model) startRescan() tea.Cmd {
+	if m.scanFn == nil || m.scanning {
+		return nil
+	}
+	m.list.devices = nil
+	m.list.cursor = 0
+	m.topology.devices = nil
+	m.topology.cursor = 0
+	m.scanning = true
+	m.deviceCh = m.scanFn()
+	return waitForDevice(m.deviceCh)
+}
+
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -133,6 +153,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		case "r":
+			if cmd := m.startRescan(); cmd != nil {
+				return m, cmd
+			}
 		}
 
 		switch m.mode {
