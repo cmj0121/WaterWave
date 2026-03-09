@@ -366,15 +366,20 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// fmtElapsed formats a duration as "x.ys" (e.g. "3.2s").
+func fmtElapsed(d time.Duration) string {
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
 // scanStatus returns the formatted scanning status line.
 func (m Model) scanStatus() string {
 	n := len(m.list.devices)
 	if m.scanning {
-		elapsed := time.Since(m.scanStart).Truncate(100 * time.Millisecond)
-		return fmt.Sprintf("%s Scanning... %d devices (%s)", m.spinner.View(), n, elapsed)
+		elapsed := time.Since(m.scanStart)
+		return fmt.Sprintf("%s Scanning... %d devices (%s)", m.spinner.View(), n, fmtElapsed(elapsed))
 	}
 	if !m.scanStart.IsZero() {
-		return fmt.Sprintf("Scan complete — %d devices (%s)", n, m.scanElapsed)
+		return fmt.Sprintf("Scan complete — %d devices (%s)", n, fmtElapsed(m.scanElapsed))
 	}
 	return fmt.Sprintf("Found %d devices", n)
 }
