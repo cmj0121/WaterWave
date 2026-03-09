@@ -153,7 +153,7 @@ func (m Model) updateTopology(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "esc":
+	case "esc", "b":
 		m.mode = m.prevMode
 	}
 	return m, nil

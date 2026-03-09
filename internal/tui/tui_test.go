@@ -176,6 +176,20 @@ func TestTopologyViewEscReturnsToList(t *testing.T) {
 	}
 }
 
+func TestDetailViewBKeyReturnsToList(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices())
+	m = send(m, key("enter"))
+	m = send(m, key("b"))
+	view := m.View()
+
+	if strings.Contains(view, "Device Detail") {
+		t.Error("should have returned to list view after 'b'")
+	}
+	if !strings.Contains(view, "192.168.1.0/24") {
+		t.Error("should show list view with subnet")
+	}
+}
+
 func TestEmptyDeviceList(t *testing.T) {
 	m := tui.New("192.168.1.0/24", nil)
 	view := m.View()
