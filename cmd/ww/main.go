@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"github.com/alecthomas/kong"
 	tea "github.com/charmbracelet/bubbletea"
@@ -381,7 +382,32 @@ func main() {
 		return subnet.String(), ch, ech, ev, nil
 	}
 
-	model := tui.New(subnet.String(), nil, out, errCh, evCh, scanFn, switchFn)
+	// detectFn is called by the TUI when user presses 'd' to re-detect a device.
+	detectFn := func(d device.Device) device.Device {
+		// Clear detector-produced fields so detectors run fresh.
+		d.Vendor = ""
+		d.Hostnames = nil
+		preserved := make(map[string]any)
+		for _, key := range []string{"gateway", "self"} {
+			if v, ok := d.Extras[key]; ok {
+				preserved[key] = v
+			}
+		}
+		d.Extras = preserved
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		reg := buildRegistry()
+		detectCfg := cfg
+		detectCfg.Errors = nil
+		detectCfg.Events = nil
+		eng := engine.New(reg, detectCfg)
+		eng.RunDetectors(ctx, &d)
+		return d
+	}
+
+	model := tui.New(subnet.String(), nil, out, errCh, evCh, scanFn, switchFn, detectFn)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		log.Fatal().Err(err).Msg("TUI error")

@@ -193,6 +193,13 @@ func (e *Engine) Run(ctx context.Context, out chan<- device.Device) error {
 	return nil
 }
 
+// RunDetectors executes all registered detectors concurrently on a single device.
+// It clears detector-produced fields first so that detectors run fresh.
+// This is useful for re-identifying a device on demand.
+func (e *Engine) RunDetectors(ctx context.Context, d *device.Device) {
+	e.runDetectors(ctx, e.registry.Detectors(), d)
+}
+
 // runDetectors executes all detectors concurrently on a single device.
 // A mutex protects the device fields since multiple detectors may write.
 func (e *Engine) runDetectors(ctx context.Context, detectors []plugin.Detector, merged *device.Device) {

@@ -45,6 +45,13 @@ type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError, <-chan engi
 // If the switch fails (e.g. bad interface name), it returns an error.
 type SwitchFunc func(iface, subnet string) (string, <-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent, error)
 
+// DetectFunc re-runs all detectors on a single device and returns the enriched device.
+// It is called synchronously (blocking) from a tea.Cmd goroutine.
+type DetectFunc func(d device.Device) device.Device
+
+// DetectResultMsg is sent when re-detection on a single device completes.
+type DetectResultMsg struct{ Device device.Device }
+
 // Model is the top-level Bubble Tea model.
 type Model struct {
 	mode     viewMode
@@ -61,6 +68,8 @@ type Model struct {
 	eventCh  <-chan engine.PluginEvent  // nil when not scanning async
 	scanFn   ScanFunc                   // nil if rescan not supported
 	switchFn SwitchFunc                 // nil if switch not supported
+	detectFn DetectFunc                 // nil if re-detect not supported
+	detecting bool                      // true while a single-device re-detect is running
 	errors   []engine.ScanError         // accumulated scan errors
 	spinner  spinner.Model
 	scanStart    time.Time              // when current scan started
@@ -73,7 +82,7 @@ type Model struct {
 // asynchronously and a spinner is shown. If nil, devices is used directly.
 // scanFn is called when the user presses 'r' to rescan.
 // switchFn is called when the user switches interface/subnet (may be nil).
-func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, eventCh <-chan engine.PluginEvent, scanFn ScanFunc, switchFn SwitchFunc) Model {
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, eventCh <-chan engine.PluginEvent, scanFn ScanFunc, switchFn SwitchFunc, detectFn DetectFunc) Model {
 	scanning := deviceCh != nil
 	if !scanning {
 		sortDevices(devices)
@@ -95,6 +104,7 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 		eventCh:   eventCh,
 		scanFn:    scanFn,
 		switchFn:  switchFn,
+		detectFn:  detectFn,
 		spinner:   s,
 		scanStart: scanStart,
 		plugins:   make(map[string]string),
@@ -300,6 +310,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.eventCh = nil
 		return m, nil
 
+	case DetectResultMsg:
+		m.detecting = false
+		m.list.devices = appendAndSort(m.list.devices, msg.Device)
+		m.topology.devices = m.list.devices
+		// Refresh detail view if we're looking at this device.
+		if m.mode == viewDetail && m.detail.device.IP.Equal(msg.Device.IP) {
+			m.detail = newDetailModel(msg.Device)
+		}
+		return m, nil
+
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -311,6 +331,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "R":
 			if cmd := m.startMergeRescan(); cmd != nil {
 				return m, cmd
+			}
+		case "d":
+			if m.detectFn != nil && !m.detecting {
+				if d := m.selectedDevice(); d != nil {
+					m.detecting = true
+					dev := *d
+					return m, func() tea.Msg {
+						result := m.detectFn(dev)
+						return DetectResultMsg{Device: result}
+					}
+				}
 			}
 		case "i":
 			if m.switchFn != nil && !m.scanning && m.mode != viewSwitch {

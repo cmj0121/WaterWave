@@ -65,7 +65,7 @@ func (m detailModel) view() string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styleStatus.Render(" Esc/b back  q quit"))
+	b.WriteString(styleStatus.Render(" Esc/b back  d detect  q quit"))
 
 	return b.String()
 }
