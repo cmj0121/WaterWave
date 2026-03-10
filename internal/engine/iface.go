@@ -71,6 +71,26 @@ func findActiveInterface() (*InterfaceInfo, error) {
 	return nil, fmt.Errorf("no active network interface found")
 }
 
+// ListInterfaces returns all active, non-loopback interfaces with IPv4 addresses.
+func ListInterfaces() []InterfaceInfo {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var result []InterfaceInfo
+	for i := range ifaces {
+		iface := &ifaces[i]
+		if iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		info, err := extractIPv4(iface)
+		if err == nil {
+			result = append(result, *info)
+		}
+	}
+	return result
+}
+
 func extractIPv4(iface *net.Interface) (*InterfaceInfo, error) {
 	addrs, err := iface.Addrs()
 	if err != nil {
