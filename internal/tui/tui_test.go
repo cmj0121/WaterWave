@@ -562,3 +562,44 @@ func TestRescanResetsElapsedTime(t *testing.T) {
 		t.Error("should show 0 devices after rescan clears list")
 	}
 }
+
+func TestMergeRescanKeepsDevices(t *testing.T) {
+	m := tui.New("192.168.1.0/24", testDevices(), nil, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	view := m.View()
+	if !strings.Contains(view, "192.168.1.1") {
+		t.Fatal("should show device before merge rescan")
+	}
+
+	// Press 'R' to merge rescan (keep existing devices).
+	m = send(m, key("R"))
+	view = m.View()
+
+	if !strings.Contains(view, "Scanning...") {
+		t.Error("should show scanning status after merge rescan")
+	}
+	if !strings.Contains(view, "192.168.1.1") {
+		t.Error("merge rescan should keep existing devices")
+	}
+}
+
+func TestMergeRescanWhileScanning(t *testing.T) {
+	ch := make(chan device.Device)
+	m := tui.New("192.168.1.0/24", nil, ch, nil, nil, func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent) {
+		ch := make(chan device.Device, 10)
+		close(ch)
+		return ch, nil, nil
+	})
+
+	// 'R' should be ignored while already scanning.
+	before := m.View()
+	m = send(m, key("R"))
+	after := m.View()
+	if before != after {
+		t.Error("merge rescan should be ignored while already scanning")
+	}
+}

@@ -217,6 +217,26 @@ func (m *Model) startRescan() tea.Cmd {
 	)
 }
 
+// startMergeRescan starts a new scan while keeping existing devices.
+func (m *Model) startMergeRescan() tea.Cmd {
+	if m.scanFn == nil || m.scanning {
+		return nil
+	}
+	m.errors = nil
+	m.plugins = make(map[string]string)
+	m.scanning = true
+	m.scanStart = time.Now()
+	m.scanElapsed = 0
+	m.deviceCh, m.errorCh, m.eventCh = m.scanFn()
+	return tea.Batch(
+		m.spinner.Tick,
+		tickCmd(),
+		waitForDevice(m.deviceCh),
+		waitForError(m.errorCh),
+		waitForEvent(m.eventCh),
+	)
+}
+
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -276,6 +296,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "r":
 			if cmd := m.startRescan(); cmd != nil {
+				return m, cmd
+			}
+		case "R":
+			if cmd := m.startMergeRescan(); cmd != nil {
 				return m, cmd
 			}
 		}

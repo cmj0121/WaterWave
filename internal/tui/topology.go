@@ -23,7 +23,7 @@ func newTopologyModel(devices []device.Device) topologyModel {
 // boxWidth is the fixed width of each device box.
 const boxWidth = 12
 
-const topoHints = " ←→/h navigate  Enter detail  l/Esc list  r rescan  q quit"
+const topoHints = " ←→/h navigate  Enter detail  l/Esc list  r rescan  R rescan(keep)  q quit"
 
 var (
 	boxTop = "┌" + strings.Repeat("─", boxWidth-2) + "┐"
