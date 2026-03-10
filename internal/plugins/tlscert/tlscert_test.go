@@ -76,6 +76,14 @@ func TestDetectWithCert(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
+
+	// Verify hostnames were contributed from the certificate.
+	if len(dev.Hostnames) != 1 {
+		t.Fatalf("Hostnames = %v, want [mydevice.local]", dev.Hostnames)
+	}
+	if dev.Hostnames[0] != "mydevice.local" {
+		t.Errorf("Hostnames[0] = %q, want %q", dev.Hostnames[0], "mydevice.local")
+	}
 }
 
 func TestDetectNoTLS(t *testing.T) {
@@ -155,6 +163,52 @@ func TestDetectMultipleSANs(t *testing.T) {
 	want := "multi.local,alt1.local,alt2.local"
 	if got := dev.Extras["tls.san"]; got != want {
 		t.Errorf("tls.san = %q, want %q", got, want)
+	}
+}
+
+func TestDetectSkipsIPSAN(t *testing.T) {
+	cert := fakeCert("192.168.1.1", "Test CA", []string{"192.168.1.1"}, time.Now().Add(24*time.Hour))
+
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+		return &tls.ConnectionState{
+			PeerCertificates: []*x509.Certificate{cert},
+		}, nil
+	}
+	defer func() { tlsDial = original }()
+
+	d := &Detector{Timeout: time.Second}
+	dev := &device.Device{IP: net.IPv4(192, 168, 1, 1)}
+
+	if err := d.Detect(context.Background(), dev); err != nil {
+		t.Fatalf("Detect() error: %v", err)
+	}
+
+	if len(dev.Hostnames) != 0 {
+		t.Errorf("Hostnames = %v, want empty (IPs should not be added)", dev.Hostnames)
+	}
+}
+
+func TestDetectSkipsWildcard(t *testing.T) {
+	cert := fakeCert("*.example.com", "Test CA", []string{"*.example.com"}, time.Now().Add(24*time.Hour))
+
+	original := tlsDial
+	tlsDial = func(_ context.Context, _ string, _ time.Duration) (*tls.ConnectionState, error) {
+		return &tls.ConnectionState{
+			PeerCertificates: []*x509.Certificate{cert},
+		}, nil
+	}
+	defer func() { tlsDial = original }()
+
+	d := &Detector{Timeout: time.Second}
+	dev := &device.Device{IP: net.IPv4(10, 0, 0, 1)}
+
+	if err := d.Detect(context.Background(), dev); err != nil {
+		t.Fatalf("Detect() error: %v", err)
+	}
+
+	if len(dev.Hostnames) != 0 {
+		t.Errorf("Hostnames = %v, want empty (wildcards should not be added)", dev.Hostnames)
 	}
 }
 

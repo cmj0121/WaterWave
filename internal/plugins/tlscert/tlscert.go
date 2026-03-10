@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 
@@ -64,11 +65,8 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 		timeout = 2 * time.Second
 	}
 
-	// Don't overwrite existing tls.cn.
-	if dev.Extras != nil {
-		if _, ok := dev.Extras["tls.cn"]; ok {
-			return nil
-		}
+	if dev.HasExtra("tls.cn") {
+		return nil
 	}
 
 	ip := dev.IP.String()
@@ -86,14 +84,40 @@ func (d *Detector) Detect(ctx context.Context, dev *device.Device) error {
 
 		cert := state.PeerCertificates[0]
 
-		if dev.Extras == nil {
-			dev.Extras = make(map[string]any)
+		dev.SetExtra("tls.cn", cert.Subject.CommonName)
+		dev.SetExtra("tls.issuer", cert.Issuer.CommonName)
+		dev.SetExtra("tls.san", strings.Join(cert.DNSNames, ","))
+		dev.SetExtra("tls.expiry", cert.NotAfter.Format("2006-01-02"))
+
+		// Contribute meaningful hostnames from the certificate.
+		if isHostname(cert.Subject.CommonName) {
+			dev.AddHostname(cert.Subject.CommonName)
 		}
-		dev.Extras["tls.cn"] = cert.Subject.CommonName
-		dev.Extras["tls.issuer"] = cert.Issuer.CommonName
-		dev.Extras["tls.san"] = strings.Join(cert.DNSNames, ",")
-		dev.Extras["tls.expiry"] = cert.NotAfter.Format("2006-01-02")
+		for _, name := range cert.DNSNames {
+			if isHostname(name) {
+				dev.AddHostname(name)
+			}
+		}
+
 		return nil
 	}
 	return nil
+}
+
+// isHostname returns true if s looks like a real hostname (not an IP, not empty,
+// not a wildcard, and not "localhost").
+func isHostname(s string) bool {
+	if s == "" {
+		return false
+	}
+	if net.ParseIP(s) != nil {
+		return false
+	}
+	if strings.HasPrefix(s, "*") {
+		return false
+	}
+	if strings.EqualFold(s, "localhost") {
+		return false
+	}
+	return true
 }
