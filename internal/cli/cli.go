@@ -4,6 +4,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/rs/zerolog"
 )
 
@@ -17,6 +18,7 @@ type CLI struct {
 	Disable   string        `help:"Comma-separated plugins to disable."`
 	Only      string        `help:"Comma-separated plugins to run exclusively."`
 	Verbose   int           `help:"Verbose logging (-v info, -vv debug)." short:"v" type:"counter"`
+	Version   kong.VersionFlag `help:"Show version." short:"V"`
 }
 
 // SetupLogger configures zerolog based on the verbose flag.

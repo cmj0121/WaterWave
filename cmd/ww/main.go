@@ -44,11 +44,18 @@ import (
 	"github.com/xrspace/waterwave/internal/tui"
 )
 
+// version and commit are set at build time via -ldflags.
+var (
+	version = "dev"
+	commit  = "unknown"
+)
+
 func main() {
 	var flags cli.CLI
 	kong.Parse(&flags,
 		kong.Name("ww"),
 		kong.Description("Discover what's on your network — right from the terminal."),
+		kong.Vars{"version": version + " (" + commit + ")"},
 	)
 
 	log := cli.SetupLogger(flags.Verbose)
