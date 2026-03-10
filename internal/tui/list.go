@@ -37,7 +37,7 @@ func isGateway(d device.Device) bool {
 	return ok && v == true
 }
 
-func (m listModel) view(subnet string, status string, pluginStatus string, errors []engine.ScanError) string {
+func (m listModel) view(subnet string, status string, pluginStatus string, detectStatus string, errors []engine.ScanError) string {
 	var b strings.Builder
 
 	title := fmt.Sprintf(" WaterWave ─ %s ─ %s", subnet, status)
@@ -45,6 +45,10 @@ func (m listModel) view(subnet string, status string, pluginStatus string, error
 	b.WriteString("\n")
 	if pluginStatus != "" {
 		b.WriteString(pluginStatus)
+		b.WriteString("\n")
+	}
+	if detectStatus != "" {
+		b.WriteString(detectStatus)
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")

@@ -70,6 +70,7 @@ type Model struct {
 	switchFn SwitchFunc                 // nil if switch not supported
 	detectFn DetectFunc                 // nil if re-detect not supported
 	detecting bool                      // true while a single-device re-detect is running
+	detectIP string                     // IP of device being re-detected
 	errors   []engine.ScanError         // accumulated scan errors
 	spinner  spinner.Model
 	scanStart    time.Time              // when current scan started
@@ -269,7 +270,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case spinner.TickMsg:
-		if m.scanning {
+		if m.scanning || m.detecting {
 			var cmd tea.Cmd
 			m.spinner, cmd = m.spinner.Update(msg)
 			return m, cmd
@@ -312,6 +313,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case DetectResultMsg:
 		m.detecting = false
+		m.detectIP = ""
 		m.list.devices = appendAndSort(m.list.devices, msg.Device)
 		m.topology.devices = m.list.devices
 		// Refresh detail view if we're looking at this device.
@@ -334,13 +336,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "d":
 			if m.detectFn != nil && !m.detecting {
-				if d := m.selectedDevice(); d != nil {
+				var dev *device.Device
+				if m.mode == viewDetail {
+					dev = &m.detail.device
+				} else {
+					dev = m.selectedDevice()
+				}
+				if dev != nil {
 					m.detecting = true
-					dev := *d
-					return m, func() tea.Msg {
-						result := m.detectFn(dev)
+					m.detectIP = dev.IP.String()
+					d := *dev
+					return m, tea.Batch(m.spinner.Tick, func() tea.Msg {
+						result := m.detectFn(d)
 						return DetectResultMsg{Device: result}
-					}
+					})
 				}
 			}
 		case "i":
@@ -542,6 +551,14 @@ func (m Model) scanStatus() string {
 	return fmt.Sprintf("Found %d devices", n)
 }
 
+// detectStatus returns the formatted detecting status line, or "" if not detecting.
+func (m Model) detectStatus() string {
+	if !m.detecting {
+		return ""
+	}
+	return styleDim.Render(fmt.Sprintf("  %s Detecting %s...", m.spinner.View(), m.detectIP))
+}
+
 // pluginStatus returns the formatted plugin progress bar.
 func (m Model) pluginStatus() string {
 	if len(m.plugins) == 0 {
@@ -561,13 +578,14 @@ func (m Model) pluginStatus() string {
 
 // View implements tea.Model.
 func (m Model) View() string {
+	detectStr := m.detectStatus()
 	switch m.mode {
 	case viewList:
-		return m.list.view(m.subnet, m.scanStatus(), m.pluginStatus(), m.errors)
+		return m.list.view(m.subnet, m.scanStatus(), m.pluginStatus(), detectStr, m.errors)
 	case viewTopology:
-		return m.topology.view(m.subnet, m.scanStatus(), m.pluginStatus(), m.errors)
+		return m.topology.view(m.subnet, m.scanStatus(), m.pluginStatus(), detectStr, m.errors)
 	case viewDetail:
-		return m.detail.view()
+		return m.detail.view(detectStr)
 	case viewSwitch:
 		return m.switchView.view()
 	}

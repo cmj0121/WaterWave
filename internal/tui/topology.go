@@ -30,7 +30,7 @@ var (
 	boxBot = "└" + strings.Repeat("─", boxWidth-2) + "┘"
 )
 
-func (m topologyModel) view(subnet string, status string, pluginStatus string, errors []engine.ScanError) string {
+func (m topologyModel) view(subnet string, status string, pluginStatus string, detectStatus string, errors []engine.ScanError) string {
 	if len(m.devices) == 0 {
 		return "No devices found."
 	}
@@ -42,6 +42,10 @@ func (m topologyModel) view(subnet string, status string, pluginStatus string, e
 	b.WriteString("\n")
 	if pluginStatus != "" {
 		b.WriteString(pluginStatus)
+		b.WriteString("\n")
+	}
+	if detectStatus != "" {
+		b.WriteString(detectStatus)
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")

@@ -22,11 +22,16 @@ func newDetailModel(d device.Device) detailModel {
 	return detailModel{device: d, extraKeys: keys}
 }
 
-func (m detailModel) view() string {
+func (m detailModel) view(detectStatus string) string {
 	var b strings.Builder
 
 	b.WriteString(styleHeader.Render(" Device Detail"))
-	b.WriteString("\n\n")
+	b.WriteString("\n")
+	if detectStatus != "" {
+		b.WriteString(detectStatus)
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
 
 	d := m.device
 
