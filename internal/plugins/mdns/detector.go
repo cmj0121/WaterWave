@@ -24,7 +24,7 @@ func (d *ServiceDetector) Metadata() plugin.Meta {
 		Name:     "mdns-services",
 		Priority: 30,
 		Requires: []string{"ip"},
-		Provides: []string{"services"},
+		Provides: []string{"services", "hostname"},
 	}
 }
 

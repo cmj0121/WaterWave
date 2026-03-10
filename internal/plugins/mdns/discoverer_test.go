@@ -223,6 +223,49 @@ func TestParseHostnamesDeduplicates(t *testing.T) {
 	}
 }
 
+func TestParseHostnamesInstanceAndHostnameCoexist(t *testing.T) {
+	// A device advertising both a .local hostname and a service instance name
+	// should have both in the hostnames list (they're different strings).
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("_airplay._tcp.local."),
+					Type:  dnsmessage.TypePTR,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.PTRResource{
+					PTR: mustName("Living Room._airplay._tcp.local."),
+				},
+			},
+		},
+		Additionals: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("mydevice.local."),
+					Type:  dnsmessage.TypeA,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.AResource{A: [4]byte{192, 168, 1, 42}},
+			},
+		},
+	}
+	data, err := msg.Pack()
+	if err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+
+	hostnames := parseHostnames(data)
+	want := map[string]bool{"Living Room": true, "mydevice.local": true}
+	for _, h := range hostnames {
+		delete(want, h)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing hostnames: %v (got %v)", want, hostnames)
+	}
+}
+
 func TestParseHostnamesExtractsInstanceName(t *testing.T) {
 	// PTR response: _airplay._tcp.local. -> "Living Room._airplay._tcp.local."
 	msg := dnsmessage.Message{
