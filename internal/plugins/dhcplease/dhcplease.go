@@ -10,9 +10,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Discoverer reads DHCP lease files to discover devices that may be offline

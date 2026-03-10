@@ -8,9 +8,9 @@ import (
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv6"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // packetConn abstracts *icmp.PacketConn so Scan can be tested without raw sockets.

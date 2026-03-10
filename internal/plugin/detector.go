@@ -3,7 +3,7 @@ package plugin
 import (
 	"context"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // Detector enriches or classifies a discovered device.

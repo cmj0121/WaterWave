@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Detector guesses the operating system from open ports and service info.

@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 func TestServiceDetectorMetadata(t *testing.T) {

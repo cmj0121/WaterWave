@@ -4,7 +4,7 @@ import (
 	"context"
 	"net"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // Discoverer finds devices on a network using a specific protocol.

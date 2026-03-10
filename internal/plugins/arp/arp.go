@@ -9,9 +9,9 @@ import (
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
 	"github.com/google/gopacket/pcap"
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // PacketHandle abstracts the pcap handle operations used by the ARP scanner.

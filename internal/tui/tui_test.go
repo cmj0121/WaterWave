@@ -7,9 +7,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/tui"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/tui"
 )
 
 // send simulates a key press and returns the updated model.
@@ -363,7 +363,7 @@ func TestScanErrorDisplayedInListView(t *testing.T) {
 
 	m = send(m, tui.ScanErrorMsg{Error: engine.ScanError{
 		Plugin:  "arp",
-		Message: "requires elevated privileges — try: sudo echo   (or run with --disable arp)",
+		Message: "requires elevated privileges — try: sudo ww   (or run with --disable arp)",
 	}})
 	view := m.View()
 
@@ -381,7 +381,7 @@ func TestScanErrorDisplayedInTopologyView(t *testing.T) {
 
 	m = send(m, tui.ScanErrorMsg{Error: engine.ScanError{
 		Plugin:  "icmp",
-		Message: "requires elevated privileges — try: sudo echo   (or run with --disable icmp)",
+		Message: "requires elevated privileges — try: sudo ww   (or run with --disable icmp)",
 	}})
 	view := m.View()
 

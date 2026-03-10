@@ -4,7 +4,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/xrspace/echo/internal/engine"
+	"github.com/xrspace/waterwave/internal/engine"
 )
 
 func TestHostsInSubnet24(t *testing.T) {
