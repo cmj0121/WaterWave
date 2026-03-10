@@ -19,21 +19,27 @@ import (
 	"github.com/xrspace/echo/internal/plugins/arp"
 	"github.com/xrspace/echo/internal/plugins/dhcplease"
 	"github.com/xrspace/echo/internal/plugins/dns"
+	"github.com/xrspace/echo/internal/plugins/ftpbanner"
 	"github.com/xrspace/echo/internal/plugins/httptitle"
 	"github.com/xrspace/echo/internal/plugins/icmp"
+	"github.com/xrspace/echo/internal/plugins/ipp"
+	"github.com/xrspace/echo/internal/plugins/lldp"
+	"github.com/xrspace/echo/internal/plugins/llmnr"
 	"github.com/xrspace/echo/internal/plugins/mdns"
 	"github.com/xrspace/echo/internal/plugins/ndp"
 	"github.com/xrspace/echo/internal/plugins/netbios"
 	"github.com/xrspace/echo/internal/plugins/osdetect"
 	"github.com/xrspace/echo/internal/plugins/oui"
 	"github.com/xrspace/echo/internal/plugins/portscan"
+	"github.com/xrspace/echo/internal/plugins/smb"
 	"github.com/xrspace/echo/internal/plugins/snmp"
 	"github.com/xrspace/echo/internal/plugins/ssdp"
 	"github.com/xrspace/echo/internal/plugins/sshbanner"
+	"github.com/xrspace/echo/internal/plugins/telnetbanner"
 	"github.com/xrspace/echo/internal/plugins/tlscert"
+	"github.com/xrspace/echo/internal/plugins/upnp"
 	"github.com/xrspace/echo/internal/plugins/vendorhint"
 	"github.com/xrspace/echo/internal/plugins/wsd"
-	"github.com/xrspace/echo/internal/plugins/llmnr"
 	"github.com/xrspace/echo/internal/tui"
 )
 
@@ -101,6 +107,7 @@ func main() {
 		"http-title": true,
 		"tls-cert":   true,
 		"ndp":        true,
+		"lldp":       true,
 	}
 
 	enabled := func(name string) bool {
@@ -145,6 +152,12 @@ func main() {
 		if enabled("wsd") {
 			reg.RegisterDiscoverer(&wsd.Discoverer{
 				Timeout: flags.Timeout,
+			})
+		}
+		if ifaceInfo != nil && enabled("lldp") {
+			reg.RegisterDiscoverer(&lldp.Discoverer{
+				Timeout: flags.Timeout,
+				Iface:   &ifaceInfo.Interface,
 			})
 		}
 		if enabled("ndp") {
@@ -202,6 +215,31 @@ func main() {
 		}
 		if enabled("tls-cert") {
 			reg.RegisterDetector(&tlscert.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("upnp") {
+			reg.RegisterDetector(&upnp.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("ipp") {
+			reg.RegisterDetector(&ipp.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("telnet-banner") {
+			reg.RegisterDetector(&telnetbanner.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("ftp-banner") {
+			reg.RegisterDetector(&ftpbanner.Detector{
+				Timeout: flags.Timeout,
+			})
+		}
+		if enabled("smb") {
+			reg.RegisterDetector(&smb.Detector{
 				Timeout: flags.Timeout,
 			})
 		}
