@@ -195,11 +195,48 @@ func parseHostnames(data []byte) []string {
 }
 
 func collectHostname(name string, seen map[string]bool, hostnames *[]string) {
-	h := extractLocalHostname(name)
+	collect(name, extractLocalHostname, seen, hostnames)
+	collect(name, extractInstanceName, seen, hostnames)
+}
+
+func collect(name string, extract func(string) string, seen map[string]bool, hostnames *[]string) {
+	h := extract(name)
 	if h != "" && !seen[h] {
 		seen[h] = true
 		*hostnames = append(*hostnames, h)
 	}
+}
+
+// extractInstanceName extracts the human-readable instance name from an mDNS
+// service PTR target like "John\226s\032iPhone._airplay._tcp.local." →
+// "John's iPhone". Returns empty string if the name is not a service instance.
+func extractInstanceName(fqdn string) string {
+	fqdn = strings.TrimSuffix(fqdn, ".")
+	if !strings.HasSuffix(fqdn, ".local") {
+		return ""
+	}
+	// Strip ".local" suffix.
+	fqdn = strings.TrimSuffix(fqdn, ".local")
+
+	// Must contain at least instance._service._proto (3 dot-separated segments).
+	// Find the first segment starting with "_" — everything before it is the instance name.
+	parts := strings.Split(fqdn, ".")
+	if len(parts) < 3 {
+		return ""
+	}
+	// Find where the service type starts (first part beginning with "_").
+	svcIdx := -1
+	for i, p := range parts {
+		if strings.HasPrefix(p, "_") {
+			svcIdx = i
+			break
+		}
+	}
+	if svcIdx <= 0 {
+		return "" // no service part found, or instance name is empty
+	}
+	// Rejoin instance parts (instance name may contain dots, though rare).
+	return strings.Join(parts[:svcIdx], ".")
 }
 
 // extractLocalHostname extracts a clean hostname from a .local FQDN.

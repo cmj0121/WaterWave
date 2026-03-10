@@ -28,13 +28,19 @@ func (d *ServiceDetector) Metadata() plugin.Meta {
 	}
 }
 
-// queryServices is a function variable for testability.
-var queryServices = func(ctx context.Context, ip net.IP, timeout time.Duration) []string {
-	return probeServices(ctx, ip, timeout)
+// queryServicesWithName is a function variable for testability.
+var queryServicesWithName = func(ctx context.Context, ip net.IP, timeout time.Duration) serviceResult {
+	return probeServicesWithName(ctx, ip, timeout)
+}
+
+// serviceResult holds both the service types and any instance name discovered.
+type serviceResult struct {
+	services []string
+	name     string // human-readable instance name (e.g. "John's iPhone")
 }
 
 // Detect queries the device for known mDNS service types and stores results
-// in Extras["mdns.services"].
+// in Extras["mdns.services"] and Extras["mdns.name"].
 func (d *ServiceDetector) Detect(ctx context.Context, dev *device.Device) error {
 	if dev.IP == nil {
 		return nil
@@ -45,29 +51,29 @@ func (d *ServiceDetector) Detect(ctx context.Context, dev *device.Device) error 
 		timeout = 2 * time.Second
 	}
 
-	services := queryServices(ctx, dev.IP, timeout)
-	if len(services) == 0 {
+	result := queryServicesWithName(ctx, dev.IP, timeout)
+	if len(result.services) == 0 {
 		return nil
 	}
 
-	if dev.Extras == nil {
-		dev.Extras = make(map[string]any)
+	if !dev.HasExtra("mdns.services") {
+		dev.SetExtra("mdns.services", strings.Join(result.services, ", "))
 	}
-	// Don't overwrite existing service data.
-	if _, ok := dev.Extras["mdns.services"]; !ok {
-		dev.Extras["mdns.services"] = strings.Join(services, ", ")
+	if result.name != "" && !dev.HasExtra("mdns.name") {
+		dev.SetExtra("mdns.name", result.name)
+		dev.AddHostname(result.name)
 	}
 	return nil
 }
 
-// probeServices sends unicast mDNS queries for each common service type
-// to a specific host and returns which services responded.
-func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []string {
+// probeServicesWithName sends unicast mDNS queries for each common service type
+// to a specific host and returns which services responded plus any instance name.
+func probeServicesWithName(ctx context.Context, ip net.IP, timeout time.Duration) serviceResult {
 	addr := &net.UDPAddr{IP: ip, Port: 5353}
 
 	conn, err := net.DialUDP("udp4", nil, addr)
 	if err != nil {
-		return nil
+		return serviceResult{}
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -86,6 +92,7 @@ func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []stri
 
 	// Collect responses.
 	found := make(map[string]bool)
+	var instanceName string
 	buf := make([]byte, 4096)
 
 	for ctx.Err() == nil {
@@ -94,9 +101,13 @@ func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []stri
 			break
 		}
 
-		services := parseServiceTypes(buf[:n])
+		services, names := parseServiceTypesAndNames(buf[:n])
 		for _, svc := range services {
 			found[svc] = true
+		}
+		// Use the first instance name found.
+		if instanceName == "" && len(names) > 0 {
+			instanceName = names[0]
 		}
 	}
 
@@ -105,21 +116,24 @@ func probeServices(ctx context.Context, ip net.IP, timeout time.Duration) []stri
 		result = append(result, svc)
 	}
 	sort.Strings(result)
-	return result
+	return serviceResult{services: result, name: instanceName}
 }
 
-// parseServiceTypes extracts service type names from mDNS response PTR records.
-func parseServiceTypes(data []byte) []string {
+// parseServiceTypesAndNames extracts both service types and instance names
+// from mDNS response PTR records.
+func parseServiceTypesAndNames(data []byte) ([]string, []string) {
 	var p dnsmessage.Parser
 	if _, err := p.Start(data); err != nil {
-		return nil
+		return nil, nil
 	}
 	if err := p.SkipAllQuestions(); err != nil {
-		return nil
+		return nil, nil
 	}
 
-	seen := make(map[string]bool)
+	seenSvc := make(map[string]bool)
+	seenName := make(map[string]bool)
 	var services []string
+	var names []string
 
 	for {
 		h, err := p.AnswerHeader()
@@ -127,14 +141,19 @@ func parseServiceTypes(data []byte) []string {
 			break
 		}
 		if h.Type == dnsmessage.TypePTR {
-			// The header name is the service type (e.g., _http._tcp.local.)
 			svc := extractServiceType(h.Name.String())
-			if svc != "" && !seen[svc] {
-				seen[svc] = true
+			if svc != "" && !seenSvc[svc] {
+				seenSvc[svc] = true
 				services = append(services, svc)
 			}
-			if _, err := p.PTRResource(); err != nil {
+			r, err := p.PTRResource()
+			if err != nil {
 				break
+			}
+			inst := extractInstanceName(r.PTR.String())
+			if inst != "" && !seenName[inst] {
+				seenName[inst] = true
+				names = append(names, inst)
 			}
 		} else {
 			if err := p.SkipAnswer(); err != nil {
@@ -143,7 +162,7 @@ func parseServiceTypes(data []byte) []string {
 		}
 	}
 
-	return services
+	return services, names
 }
 
 // extractServiceType extracts a clean service type from a DNS name.

@@ -24,11 +24,11 @@ func TestServiceDetectorMetadata(t *testing.T) {
 }
 
 func TestServiceDetectorWithMock(t *testing.T) {
-	original := queryServices
-	queryServices = func(_ context.Context, _ net.IP, _ time.Duration) []string {
-		return []string{"_ssh._tcp", "_http._tcp"}
+	original := queryServicesWithName
+	queryServicesWithName = func(_ context.Context, _ net.IP, _ time.Duration) serviceResult {
+		return serviceResult{services: []string{"_ssh._tcp", "_http._tcp"}}
 	}
-	defer func() { queryServices = original }()
+	defer func() { queryServicesWithName = original }()
 
 	d := &ServiceDetector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 42)}
@@ -47,12 +47,43 @@ func TestServiceDetectorWithMock(t *testing.T) {
 	}
 }
 
-func TestServiceDetectorNoServices(t *testing.T) {
-	original := queryServices
-	queryServices = func(_ context.Context, _ net.IP, _ time.Duration) []string {
-		return nil
+func TestServiceDetectorExtractsName(t *testing.T) {
+	original := queryServicesWithName
+	queryServicesWithName = func(_ context.Context, _ net.IP, _ time.Duration) serviceResult {
+		return serviceResult{
+			services: []string{"_airplay._tcp"},
+			name:     "John's iPhone",
+		}
 	}
-	defer func() { queryServices = original }()
+	defer func() { queryServicesWithName = original }()
+
+	d := &ServiceDetector{Timeout: time.Second}
+	dev := &device.Device{IP: net.IPv4(192, 168, 1, 42)}
+
+	if err := d.Detect(context.Background(), dev); err != nil {
+		t.Fatalf("Detect() error: %v", err)
+	}
+
+	if dev.Extras["mdns.name"] != "John's iPhone" {
+		t.Errorf("mdns.name = %v, want %q", dev.Extras["mdns.name"], "John's iPhone")
+	}
+	found := false
+	for _, h := range dev.Hostnames {
+		if h == "John's iPhone" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected hostname 'John's iPhone', got %v", dev.Hostnames)
+	}
+}
+
+func TestServiceDetectorNoServices(t *testing.T) {
+	original := queryServicesWithName
+	queryServicesWithName = func(_ context.Context, _ net.IP, _ time.Duration) serviceResult {
+		return serviceResult{}
+	}
+	defer func() { queryServicesWithName = original }()
 
 	d := &ServiceDetector{Timeout: time.Second}
 	dev := &device.Device{IP: net.IPv4(192, 168, 1, 42)}
@@ -76,16 +107,19 @@ func TestServiceDetectorNilIP(t *testing.T) {
 }
 
 func TestServiceDetectorDoesNotOverwrite(t *testing.T) {
-	original := queryServices
-	queryServices = func(_ context.Context, _ net.IP, _ time.Duration) []string {
-		return []string{"_ssh._tcp"}
+	original := queryServicesWithName
+	queryServicesWithName = func(_ context.Context, _ net.IP, _ time.Duration) serviceResult {
+		return serviceResult{
+			services: []string{"_ssh._tcp"},
+			name:     "New Name",
+		}
 	}
-	defer func() { queryServices = original }()
+	defer func() { queryServicesWithName = original }()
 
 	d := &ServiceDetector{Timeout: time.Second}
 	dev := &device.Device{
 		IP:     net.IPv4(192, 168, 1, 42),
-		Extras: map[string]any{"mdns.services": "_http._tcp"},
+		Extras: map[string]any{"mdns.services": "_http._tcp", "mdns.name": "Old Name"},
 	}
 
 	if err := d.Detect(context.Background(), dev); err != nil {
@@ -94,6 +128,9 @@ func TestServiceDetectorDoesNotOverwrite(t *testing.T) {
 
 	if dev.Extras["mdns.services"] != "_http._tcp" {
 		t.Error("should not overwrite existing mdns.services")
+	}
+	if dev.Extras["mdns.name"] != "Old Name" {
+		t.Error("should not overwrite existing mdns.name")
 	}
 }
 
@@ -118,6 +155,36 @@ func TestExtractServiceType(t *testing.T) {
 	}
 }
 
+func TestParseServiceTypesAndNamesFromResponse(t *testing.T) {
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("_airplay._tcp.local."),
+					Type:  dnsmessage.TypePTR,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.PTRResource{
+					PTR: mustName("Living Room._airplay._tcp.local."),
+				},
+			},
+		},
+	}
+	data, err := msg.Pack()
+	if err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+
+	services, names := parseServiceTypesAndNames(data)
+	if len(services) != 1 || services[0] != "_airplay._tcp" {
+		t.Errorf("services = %v, want [_airplay._tcp]", services)
+	}
+	if len(names) != 1 || names[0] != "Living Room" {
+		t.Errorf("names = %v, want [Living Room]", names)
+	}
+}
+
 func TestParseServiceTypesFromResponse(t *testing.T) {
 	msg := dnsmessage.Message{
 		Header: dnsmessage.Header{Response: true},
@@ -139,8 +206,11 @@ func TestParseServiceTypesFromResponse(t *testing.T) {
 		t.Fatalf("pack: %v", err)
 	}
 
-	services := parseServiceTypes(data)
+	services, names := parseServiceTypesAndNames(data)
 	if len(services) != 1 || services[0] != "_http._tcp" {
 		t.Errorf("services = %v, want [_http._tcp]", services)
+	}
+	if len(names) != 1 || names[0] != "myserver" {
+		t.Errorf("names = %v, want [myserver]", names)
 	}
 }

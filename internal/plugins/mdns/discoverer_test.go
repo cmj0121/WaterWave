@@ -41,6 +41,35 @@ func TestExtractLocalHostname(t *testing.T) {
 	}
 }
 
+func TestExtractInstanceName(t *testing.T) {
+	tests := []struct {
+		fqdn string
+		want string
+	}{
+		// Standard instance names from PTR targets.
+		{"John's iPhone._airplay._tcp.local.", "John's iPhone"},
+		{"Living Room._homekit._tcp.local.", "Living Room"},
+		{"My Printer._ipp._tcp.local.", "My Printer"},
+		{"server._http._tcp.local.", "server"},
+		{"DESKTOP-ABC._smb._tcp.local", "DESKTOP-ABC"},
+		// Not instance names — should return empty.
+		{"myhost.local.", ""},
+		{"_http._tcp.local.", ""},
+		{"_services._dns-sd._udp.local.", ""},
+		{"example.com.", ""},
+		{"", ""},
+		// Edge: only two parts after removing .local.
+		{"foo._tcp.local.", ""},
+	}
+
+	for _, tt := range tests {
+		got := extractInstanceName(tt.fqdn)
+		if got != tt.want {
+			t.Errorf("extractInstanceName(%q) = %q, want %q", tt.fqdn, got, tt.want)
+		}
+	}
+}
+
 func TestBuildBrowseQuery(t *testing.T) {
 	data, err := buildBrowseQuery()
 	if err != nil {
@@ -191,6 +220,40 @@ func TestParseHostnamesDeduplicates(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("expected myhost.local once, got %d times in %v", count, hostnames)
+	}
+}
+
+func TestParseHostnamesExtractsInstanceName(t *testing.T) {
+	// PTR response: _airplay._tcp.local. -> "Living Room._airplay._tcp.local."
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{Response: true},
+		Answers: []dnsmessage.Resource{
+			{
+				Header: dnsmessage.ResourceHeader{
+					Name:  mustName("_airplay._tcp.local."),
+					Type:  dnsmessage.TypePTR,
+					Class: dnsmessage.ClassINET,
+				},
+				Body: &dnsmessage.PTRResource{
+					PTR: mustName("Living Room._airplay._tcp.local."),
+				},
+			},
+		},
+	}
+	data, err := msg.Pack()
+	if err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+
+	hostnames := parseHostnames(data)
+	found := false
+	for _, h := range hostnames {
+		if h == "Living Room" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected 'Living Room' instance name in hostnames, got %v", hostnames)
 	}
 }
 
