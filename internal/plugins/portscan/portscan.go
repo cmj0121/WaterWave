@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Port defines a port number and its common service name.

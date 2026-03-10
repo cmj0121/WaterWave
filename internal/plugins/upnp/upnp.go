@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // maxResponseBody limits the device description response to 64 KB.

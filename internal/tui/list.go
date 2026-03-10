@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
 )
 
 type listModel struct {
@@ -40,7 +40,7 @@ func isGateway(d device.Device) bool {
 func (m listModel) view(subnet string, status string, pluginStatus string, errors []engine.ScanError) string {
 	var b strings.Builder
 
-	title := fmt.Sprintf(" Echo ─ %s ─ %s", subnet, status)
+	title := fmt.Sprintf(" WaterWave ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
 	b.WriteString("\n")
 	if pluginStatus != "" {

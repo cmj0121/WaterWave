@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/xrspace/echo/internal/engine"
+	"github.com/xrspace/waterwave/internal/engine"
 )
 
 // ifaceItem represents a selectable network interface.

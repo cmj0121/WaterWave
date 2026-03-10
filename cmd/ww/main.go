@@ -12,46 +12,46 @@ import (
 	"github.com/alecthomas/kong"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/xrspace/echo/internal/cli"
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/plugin"
-	"github.com/xrspace/echo/internal/plugins/arp"
-	"github.com/xrspace/echo/internal/plugins/dhcplease"
-	"github.com/xrspace/echo/internal/plugins/dns"
-	"github.com/xrspace/echo/internal/plugins/ftpbanner"
-	"github.com/xrspace/echo/internal/plugins/httptitle"
-	"github.com/xrspace/echo/internal/plugins/icmp"
-	"github.com/xrspace/echo/internal/plugins/ipp"
-	"github.com/xrspace/echo/internal/plugins/lldp"
-	"github.com/xrspace/echo/internal/plugins/llmnr"
-	"github.com/xrspace/echo/internal/plugins/mdns"
-	"github.com/xrspace/echo/internal/plugins/ndp"
-	"github.com/xrspace/echo/internal/plugins/netbios"
-	"github.com/xrspace/echo/internal/plugins/osdetect"
-	"github.com/xrspace/echo/internal/plugins/oui"
-	"github.com/xrspace/echo/internal/plugins/portscan"
-	"github.com/xrspace/echo/internal/plugins/smb"
-	"github.com/xrspace/echo/internal/plugins/snmp"
-	"github.com/xrspace/echo/internal/plugins/ssdp"
-	"github.com/xrspace/echo/internal/plugins/sshbanner"
-	"github.com/xrspace/echo/internal/plugins/telnetbanner"
-	"github.com/xrspace/echo/internal/plugins/tlscert"
-	"github.com/xrspace/echo/internal/plugins/upnp"
-	"github.com/xrspace/echo/internal/plugins/vendorhint"
-	"github.com/xrspace/echo/internal/plugins/wsd"
-	"github.com/xrspace/echo/internal/tui"
+	"github.com/xrspace/waterwave/internal/cli"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/plugin"
+	"github.com/xrspace/waterwave/internal/plugins/arp"
+	"github.com/xrspace/waterwave/internal/plugins/dhcplease"
+	"github.com/xrspace/waterwave/internal/plugins/dns"
+	"github.com/xrspace/waterwave/internal/plugins/ftpbanner"
+	"github.com/xrspace/waterwave/internal/plugins/httptitle"
+	"github.com/xrspace/waterwave/internal/plugins/icmp"
+	"github.com/xrspace/waterwave/internal/plugins/ipp"
+	"github.com/xrspace/waterwave/internal/plugins/lldp"
+	"github.com/xrspace/waterwave/internal/plugins/llmnr"
+	"github.com/xrspace/waterwave/internal/plugins/mdns"
+	"github.com/xrspace/waterwave/internal/plugins/ndp"
+	"github.com/xrspace/waterwave/internal/plugins/netbios"
+	"github.com/xrspace/waterwave/internal/plugins/osdetect"
+	"github.com/xrspace/waterwave/internal/plugins/oui"
+	"github.com/xrspace/waterwave/internal/plugins/portscan"
+	"github.com/xrspace/waterwave/internal/plugins/smb"
+	"github.com/xrspace/waterwave/internal/plugins/snmp"
+	"github.com/xrspace/waterwave/internal/plugins/ssdp"
+	"github.com/xrspace/waterwave/internal/plugins/sshbanner"
+	"github.com/xrspace/waterwave/internal/plugins/telnetbanner"
+	"github.com/xrspace/waterwave/internal/plugins/tlscert"
+	"github.com/xrspace/waterwave/internal/plugins/upnp"
+	"github.com/xrspace/waterwave/internal/plugins/vendorhint"
+	"github.com/xrspace/waterwave/internal/plugins/wsd"
+	"github.com/xrspace/waterwave/internal/tui"
 )
 
 func main() {
 	var flags cli.CLI
 	kong.Parse(&flags,
-		kong.Name("echo"),
+		kong.Name("ww"),
 		kong.Description("Discover what's on your network — right from the terminal."),
 	)
 
 	log := cli.SetupLogger(flags.Verbose)
-	log.Debug().Int("verbose", flags.Verbose).Msg("starting echo")
+	log.Debug().Int("verbose", flags.Verbose).Msg("starting waterwave")
 
 	// Detect network interface (always needed for ARP).
 	ifaceInfo, ifaceErr := engine.DetectInterface(flags.Interface)

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Detector grabs the FTP greeting banner from port 21.

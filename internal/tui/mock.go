@@ -4,7 +4,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // MockDevices returns a set of fake devices for TUI development.

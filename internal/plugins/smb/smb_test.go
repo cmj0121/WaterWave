@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // mockConn implements net.Conn for testing. It supports multiple write/read

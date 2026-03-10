@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 type detailModel struct {

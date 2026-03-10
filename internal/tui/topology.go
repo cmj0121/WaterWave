@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
 )
 
 type topologyModel struct {
@@ -37,7 +37,7 @@ func (m topologyModel) view(subnet string, status string, pluginStatus string, e
 
 	var b strings.Builder
 
-	title := fmt.Sprintf(" Echo ─ Topology ─ %s ─ %s", subnet, status)
+	title := fmt.Sprintf(" WaterWave ─ Topology ─ %s ─ %s", subnet, status)
 	b.WriteString(styleHeader.Render(title))
 	b.WriteString("\n")
 	if pluginStatus != "" {

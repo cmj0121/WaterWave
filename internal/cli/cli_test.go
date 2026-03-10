@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/rs/zerolog"
-	"github.com/xrspace/echo/internal/cli"
+	"github.com/xrspace/waterwave/internal/cli"
 )
 
 func TestSetupLoggerVerboseLevels(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Config holds engine runtime parameters.
@@ -85,7 +85,7 @@ func friendlyError(pluginName string, err error) ScanError {
 	if isPermissionError(err) {
 		return ScanError{
 			Plugin:  pluginName,
-			Message: fmt.Sprintf("requires elevated privileges — try: sudo echo   (or run with --disable %s)", pluginName),
+			Message: fmt.Sprintf("requires elevated privileges — try: sudo ww   (or run with --disable %s)", pluginName),
 		}
 	}
 	return ScanError{

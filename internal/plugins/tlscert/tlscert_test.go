@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // fakeCert builds a minimal *x509.Certificate for testing.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 const sampleXML = `<?xml version="1.0"?>

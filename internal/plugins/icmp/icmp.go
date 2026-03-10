@@ -10,9 +10,9 @@ import (
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/engine"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/engine"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Discoverer implements ICMP echo (ping) based device discovery.

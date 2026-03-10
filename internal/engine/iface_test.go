@@ -3,7 +3,7 @@ package engine_test
 import (
 	"testing"
 
-	"github.com/xrspace/echo/internal/engine"
+	"github.com/xrspace/waterwave/internal/engine"
 )
 
 func TestDetectInterfaceFindsActive(t *testing.T) {

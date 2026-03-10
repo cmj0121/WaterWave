@@ -5,8 +5,8 @@ import (
 	"net"
 	"testing"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // stubDiscoverer implements Discoverer for testing.

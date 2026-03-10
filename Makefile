@@ -13,10 +13,10 @@ test:				# run test
 	go test ./...
 
 run:				# run in the local environment
-	go run ./cmd/echo
+	go run ./cmd/ww
 
 build:				# build the binary/library
-	go build -o bin/echo ./cmd/echo
+	go build -o bin/ww ./cmd/ww
 
 upgrade:			# upgrade all the necessary packages
 	pre-commit autoupdate

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugin"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugin"
 )
 
 // Plugin implements the plugin.Detector interface for OUI vendor lookup.

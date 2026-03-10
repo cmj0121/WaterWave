@@ -1,4 +1,4 @@
-module github.com/xrspace/echo
+module github.com/xrspace/waterwave
 
 go 1.26.1
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 // mockConn implements net.Conn for testing.

@@ -5,8 +5,8 @@ import (
 	"net"
 	"testing"
 
-	"github.com/xrspace/echo/internal/device"
-	"github.com/xrspace/echo/internal/plugins/vendorhint"
+	"github.com/xrspace/waterwave/internal/device"
+	"github.com/xrspace/waterwave/internal/plugins/vendorhint"
 )
 
 func TestMetadata(t *testing.T) {

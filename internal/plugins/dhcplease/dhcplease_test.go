@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/xrspace/echo/internal/device"
+	"github.com/xrspace/waterwave/internal/device"
 )
 
 func TestMetadata(t *testing.T) {
