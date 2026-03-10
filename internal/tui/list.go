@@ -91,7 +91,7 @@ func (m listModel) view(subnet string, status string, pluginStatus string, error
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styleStatus.Render(" ↑↓/jk navigate  Enter detail  t topology  r rescan  R rescan(keep)  q quit"))
+	b.WriteString(styleStatus.Render(" ↑↓/jk navigate  Enter detail  t topology  i switch  r rescan  R keep  q quit"))
 
 	return b.String()
 }

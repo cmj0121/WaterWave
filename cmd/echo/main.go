@@ -341,7 +341,47 @@ func main() {
 		return ch, ech, ev
 	}
 
-	model := tui.New(subnet.String(), nil, out, errCh, evCh, scanFn)
+	// switchFn is called by the TUI when user presses 'i' to switch interface/subnet.
+	switchFn := func(ifaceName string, subnetStr string) (string, <-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent, error) {
+		// Cancel any previous scan.
+		if currentCancel != nil {
+			currentCancel()
+		}
+
+		// Re-detect interface.
+		newIface, err := engine.DetectInterface(ifaceName)
+		if err != nil {
+			return "", nil, nil, nil, fmt.Errorf("interface %q: %w", ifaceName, err)
+		}
+		ifaceInfo = newIface
+
+		// Determine new subnet.
+		if subnetStr != "" {
+			_, parsed, err := net.ParseCIDR(subnetStr)
+			if err != nil {
+				return "", nil, nil, nil, fmt.Errorf("invalid subnet %q: %w", subnetStr, err)
+			}
+			subnet = *parsed
+		} else {
+			subnet = ifaceInfo.Network
+		}
+
+		// Update engine config.
+		cfg.Subnet = subnet
+		cfg.SelfIP = ifaceInfo.IP
+		cfg.SelfMAC = ifaceInfo.Interface.HardwareAddr
+
+		// Re-detect gateway.
+		if gw, err := engine.DetectGateway(); err == nil {
+			cfg.GatewayIP = gw
+		}
+
+		ch, ech, ev, c := startScan()
+		currentCancel = c
+		return subnet.String(), ch, ech, ev, nil
+	}
+
+	model := tui.New(subnet.String(), nil, out, errCh, evCh, scanFn, switchFn)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		log.Fatal().Err(err).Msg("TUI error")

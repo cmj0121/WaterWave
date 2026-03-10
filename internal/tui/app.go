@@ -19,6 +19,7 @@ const (
 	viewList viewMode = iota
 	viewTopology
 	viewDetail
+	viewSwitch
 )
 
 // DeviceMsg is sent when a new device is discovered during scanning.
@@ -39,6 +40,11 @@ type TickMsg time.Time
 // ScanFunc starts a new scan and returns a device channel, error channel, and plugin event channel.
 type ScanFunc func() (<-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent)
 
+// SwitchFunc reconfigures the scan target (interface + subnet) and starts a new scan.
+// It returns the new subnet label, device channel, error channel, and plugin event channel.
+// If the switch fails (e.g. bad interface name), it returns an error.
+type SwitchFunc func(iface, subnet string) (string, <-chan device.Device, <-chan engine.ScanError, <-chan engine.PluginEvent, error)
+
 // Model is the top-level Bubble Tea model.
 type Model struct {
 	mode     viewMode
@@ -54,17 +60,20 @@ type Model struct {
 	errorCh  <-chan engine.ScanError    // nil when not scanning async
 	eventCh  <-chan engine.PluginEvent  // nil when not scanning async
 	scanFn   ScanFunc                   // nil if rescan not supported
+	switchFn SwitchFunc                 // nil if switch not supported
 	errors   []engine.ScanError         // accumulated scan errors
 	spinner  spinner.Model
 	scanStart    time.Time              // when current scan started
 	scanElapsed  time.Duration         // final elapsed time after scan completes
 	plugins      map[string]string     // plugin name → phase ("start"/"done")
+	switchView   switchModel           // interface/subnet picker
 }
 
 // New creates a new TUI model. If deviceCh is non-nil, devices stream in
 // asynchronously and a spinner is shown. If nil, devices is used directly.
 // scanFn is called when the user presses 'r' to rescan.
-func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, eventCh <-chan engine.PluginEvent, scanFn ScanFunc) Model {
+// switchFn is called when the user switches interface/subnet (may be nil).
+func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, errorCh <-chan engine.ScanError, eventCh <-chan engine.PluginEvent, scanFn ScanFunc, switchFn SwitchFunc) Model {
 	scanning := deviceCh != nil
 	if !scanning {
 		sortDevices(devices)
@@ -85,6 +94,7 @@ func New(subnet string, devices []device.Device, deviceCh <-chan device.Device, 
 		errorCh:   errorCh,
 		eventCh:   eventCh,
 		scanFn:    scanFn,
+		switchFn:  switchFn,
 		spinner:   s,
 		scanStart: scanStart,
 		plugins:   make(map[string]string),
@@ -302,6 +312,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if cmd := m.startMergeRescan(); cmd != nil {
 				return m, cmd
 			}
+		case "i":
+			if m.switchFn != nil && !m.scanning && m.mode != viewSwitch {
+				m.switchView = newSwitchModel()
+				m.prevMode = m.mode
+				m.mode = viewSwitch
+				return m, nil
+			}
 		}
 
 		switch m.mode {
@@ -311,6 +328,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateTopology(msg)
 		case viewDetail:
 			return m.updateDetail(msg)
+		case viewSwitch:
+			return m.updateSwitch(msg)
 		}
 	}
 	return m, nil
@@ -390,6 +409,90 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updateSwitch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	sv := &m.switchView
+
+	if sv.editSubnet {
+		switch msg.Type {
+		case tea.KeyEsc:
+			sv.editSubnet = false
+			sv.subnetInput.Blur()
+			return m, nil
+		case tea.KeyTab:
+			sv.editSubnet = false
+			sv.subnetInput.Blur()
+			return m, nil
+		case tea.KeyEnter:
+			return m.confirmSwitch()
+		default:
+			var cmd tea.Cmd
+			sv.subnetInput, cmd = sv.subnetInput.Update(msg)
+			return m, cmd
+		}
+	}
+
+	switch msg.String() {
+	case "esc", "b":
+		m.mode = m.prevMode
+	case "up", "k":
+		if sv.cursor > 0 {
+			sv.cursor--
+		}
+	case "down", "j":
+		if sv.cursor < len(sv.items)-1 {
+			sv.cursor++
+		}
+	case "tab":
+		sv.editSubnet = true
+		sv.subnetInput.Focus()
+		return m, sv.subnetInput.Cursor.BlinkCmd()
+	case "enter":
+		return m.confirmSwitch()
+	}
+	return m, nil
+}
+
+func (m Model) confirmSwitch() (tea.Model, tea.Cmd) {
+	if m.switchFn == nil {
+		return m, nil
+	}
+	iface := m.switchView.selectedIface()
+	subnet := m.switchView.selectedSubnet()
+	if subnet == "" {
+		return m, nil
+	}
+
+	newSubnet, devCh, errCh, evCh, err := m.switchFn(iface, subnet)
+	if err != nil {
+		m.errors = append(m.errors, engine.ScanError{Plugin: "switch", Message: err.Error()})
+		m.mode = m.prevMode
+		return m, nil
+	}
+
+	m.subnet = newSubnet
+	m.list.devices = nil
+	m.list.cursor = 0
+	m.topology.devices = nil
+	m.topology.cursor = 0
+	m.errors = nil
+	m.plugins = make(map[string]string)
+	m.scanning = true
+	m.scanStart = time.Now()
+	m.scanElapsed = 0
+	m.deviceCh = devCh
+	m.errorCh = errCh
+	m.eventCh = evCh
+	m.mode = viewList
+
+	return m, tea.Batch(
+		m.spinner.Tick,
+		tickCmd(),
+		waitForDevice(m.deviceCh),
+		waitForError(m.errorCh),
+		waitForEvent(m.eventCh),
+	)
+}
+
 // fmtElapsed formats a duration as "x.ys" (e.g. "3.2s").
 func fmtElapsed(d time.Duration) string {
 	return fmt.Sprintf("%.1fs", d.Seconds())
@@ -434,6 +537,8 @@ func (m Model) View() string {
 		return m.topology.view(m.subnet, m.scanStatus(), m.pluginStatus(), m.errors)
 	case viewDetail:
 		return m.detail.view()
+	case viewSwitch:
+		return m.switchView.view()
 	}
 	return ""
 }
