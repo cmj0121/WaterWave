@@ -192,11 +192,12 @@ func renderBox(d device.Device, selected bool) string {
 		}
 	}
 
-	return style.Render(fmt.Sprintf("%s\n│%-*s│\n│%-*s│\n│%-*s│\n%s",
+	w := boxWidth - 2
+	return style.Render(fmt.Sprintf("%s\n│%s│\n│%s│\n│%s│\n%s",
 		boxTop,
-		boxWidth-2, label,
-		boxWidth-2, ip,
-		boxWidth-2, thirdLine,
+		padRight(label, w),
+		padRight(ip, w),
+		padRight(thirdLine, w),
 		boxBot,
 	))
 }

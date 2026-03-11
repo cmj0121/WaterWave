@@ -53,22 +53,21 @@ func (m listModel) view(subnet string, status string, pluginStatus string, detec
 	}
 	b.WriteString("\n")
 
-	header := fmt.Sprintf("  %-17s %-19s %-14s %-12s %s",
-		"IP", "MAC", "Hostname", "Vendor", "ms")
-	b.WriteString(styleDim.Render(header))
+	header := padRight("IP", 17) + " " + padRight("MAC", 19) + " " + padRight("Hostname", 14) + " " + padRight("Vendor", 12) + " ms"
+	b.WriteString(styleDim.Render("  " + header))
 	b.WriteString("\n")
 	b.WriteString(styleDim.Render("  " + strings.Repeat("─", 70)))
 	b.WriteString("\n")
 
 	for i, d := range m.devices {
 		hostname := truncate(deviceLabel(d), 13)
-		mac := "—"
+		mac := "-"
 		if d.MAC != nil {
 			mac = d.MAC.String()
 		}
 		vendor := truncate(d.Vendor, 11)
 		if vendor == "" {
-			vendor = "—"
+			vendor = "-"
 		}
 
 		tag := ""
@@ -78,11 +77,10 @@ func (m listModel) view(subnet string, status string, pluginStatus string, detec
 			tag = " (you)"
 		}
 
-		line := fmt.Sprintf("%-17s %-19s %-14s %-12s %d%s",
-			d.IP.String(), mac, hostname, vendor, d.Latency.Milliseconds(), tag)
+		line := padRight(d.IP.String(), 17) + " " + padRight(mac, 19) + " " + padRight(hostname, 14) + " " + padRight(vendor, 12) + " " + fmt.Sprintf("%d%s", d.Latency.Milliseconds(), tag)
 
 		if i == m.cursor {
-			b.WriteString(styleSelected.Render("▶ " + line))
+			b.WriteString(styleSelected.Render("> " + line))
 		} else {
 			b.WriteString("  " + line)
 		}

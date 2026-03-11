@@ -5,9 +5,17 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/mattn/go-runewidth"
 	"github.com/xrspace/waterwave/internal/device"
 	"github.com/xrspace/waterwave/internal/engine"
 )
+
+func init() {
+	// Disable EastAsian ambiguous-width override. CJK ideographs (Wide category)
+	// are always 2 cells regardless, but ambiguous chars like ' … — are 1 cell
+	// in virtually all terminals. Auto-detection often gets this wrong on macOS.
+	runewidth.DefaultCondition.EastAsianWidth = false
+}
 
 var (
 	styleHeader   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
@@ -33,12 +41,14 @@ func renderErrors(errors []engine.ScanError) string {
 	return b.String()
 }
 
-// truncate shortens s to max characters, appending "…" if truncated.
+// truncate shortens s to max display-width cells, appending "…" if truncated.
 func truncate(s string, max int) string {
-	if len(s) > max {
-		return s[:max-1] + "…"
-	}
-	return s
+	return runewidth.Truncate(s, max, "..")
+}
+
+// padRight pads s with spaces to exactly width display cells.
+func padRight(s string, width int) string {
+	return runewidth.FillRight(s, width)
 }
 
 // deviceLabel returns the first hostname, or the HTTP title, or a dash.
@@ -53,5 +63,5 @@ func deviceLabel(d device.Device) string {
 			}
 		}
 	}
-	return "—"
+	return "-"
 }
